@@ -5,8 +5,9 @@
 
 export const API_CONFIG = {
   // Cổng mặc định của Backend Spring Boot theo application.properties
-  BASE_URL: "https://mayflower-aspect-profusely.ngrok-free.dev/api",
+  //BASE_URL: "https://mayflower-aspect-profusely.ngrok-free.dev/api",
   //BASE_URL: 'http://localhost:8081/api',
+  BASE_URL: "https://hoa-backend-xzak.onrender.com/api",
 
   // Mặc định sẵn sàng kết nối trực tiếp Backend (Backend có gì lấy nấy)
   USE_API: true,
@@ -23,7 +24,7 @@ export const API_CONFIG = {
   },
 
   // Thời gian timeout tối đa cho request đến Backend (ms)
-  TIMEOUT_MS: 4000,
+  TIMEOUT_MS: 30000,
 
   // Tự động chuyển về Mock nếu mất kết nối mạng hoặc BE chưa khởi động
   FALLBACK_TO_MOCK: true,

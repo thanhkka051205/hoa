@@ -4,7 +4,7 @@
  * Bổ sung quy trình gán số seri xuất kho tự động sinh bảo hành điện tử (FR-07.5, Wireframe Hình 13)
  */
 import { mountAdminLayout } from '../components/adminLayout.js';
-import { mockService } from '../services/mockService.js';
+import { apiClient } from '../services/apiClient.js';
 import { formatVND, formatDate } from '../core/format.js';
 import { esc } from '../core/dom.js';
 import { openModal } from '../components/modal.js';
@@ -20,8 +20,54 @@ export async function initAdminOrdersPage() {
 }
 
 async function loadOrders() {
-  orders = await mockService.getOrders();
-  renderOrdersTable();
+  try {
+    const response = await apiClient.getOrders({
+      current: 1,
+      pageSize: 100
+    });
+
+    // Backend Spring Boot trả về Page<OrderResponseDTO>
+    const orderList = Array.isArray(response)
+      ? response
+      : Array.isArray(response?.content)
+        ? response.content
+        : Array.isArray(response?.result)
+          ? response.result
+          : [];
+
+    // Ánh xạ DTO Backend sang cấu trúc Frontend đang sử dụng
+    orders = orderList.map(o => ({
+      ...o,
+
+      id: o.orderId ?? o.id,
+      orderCode: o.orderCode || '',
+      status: String(o.status || 'pending').toUpperCase(),
+
+      customerName: o.receiverName || 'Khách hàng',
+      phone: o.receiverPhone || '',
+      address: o.shipAddress || '',
+
+      // Backend trả serialNo theo từng sản phẩm
+      serialNumber: (o.items || [])
+        .map(item => item.serialNo)
+        .filter(Boolean)
+        .join(', '),
+
+      // Backend sử dụng unitPrice thay vì price
+      items: (o.items || []).map(item => ({
+        ...item,
+        price: Number(item.unitPrice ?? item.price ?? 0),
+        trackSerial: item.trackSerial === true,
+        serialNo: item.serialNo || ''
+      }))
+    }));
+
+    renderOrdersTable();
+
+  } catch (error) {
+    console.error('Lỗi tải danh sách đơn hàng:', error);
+    toast.error(error.message || 'Không thể tải danh sách đơn hàng.');
+  }
 }
 
 function renderOrdersTable() {
@@ -57,7 +103,7 @@ function renderOrdersTable() {
         <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng (FR-07.5 & Wireframe Hình 13):</span>
       </div>
       <p class="leading-relaxed">
-        Khi chuyển trạng thái đơn hàng sang <strong>Đang giao & lắp đặt (SHIPPING)</strong>, nhân viên showroom bắt buộc phải bấm nút <strong>"Gán Số Seri"</strong> để gán số seri máy xuất kho (Tivi, Điều hòa, Tủ lạnh). Hệ thống sẽ tự động tạo hồ sơ bảo hành điện tử chính hãng để khách hàng tra cứu online.
+        Sau khi xác nhận đơn hàng (CONFIRMED), nhân viên showroom bấm nút <strong>"Gán Số Seri"</strong> để gán số seri cho từng sản phẩm cần quản lý seri. Hệ thống chỉ cho phép chuyển sang <strong>Đang giao & lắp đặt (SHIPPING)</strong> khi tất cả sản phẩm bắt buộc đã được gán seri. để gán số seri máy xuất kho (Tivi, Điều hòa, Tủ lạnh). Hệ thống sẽ tự động tạo hồ sơ bảo hành điện tử chính hãng để khách hàng tra cứu online.
       </p>
     </div>
 
@@ -101,19 +147,33 @@ function renderOrdersTable() {
                     </span>
                   </td>
                   <td class="p-3.5 text-center">
-                    ${o.serialNumber ? `
-                      <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
-                        ${esc(o.serialNumber)}
-                      </span>
-                    ` : `
-                      <button
-                        type="button"
-                        class="btn-assign-serial px-2.5 py-1 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white font-bold text-[11px] transition-colors cursor-pointer border border-red-200"
-                        data-id="${o.id}"
-                      >
-                        + Gán Số Seri
-                      </button>
-                    `}
+                    ${
+                      (o.items || []).some(item => item.serialNo)
+                        ? `
+                          <div class="flex flex-col gap-1">
+                            ${(o.items || [])
+                              .filter(item => item.serialNo)
+                              .map(item => `
+                                <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
+                                ${esc(item.serialNo)}
+                              </span>
+                            `).join('')}
+                          </div>
+                        `
+                          : (o.items || []).some(item => item.trackSerial)
+                            ? o.status === 'CONFIRMED'
+                              ? `
+                                <button
+                                  type="button"
+                                  class="btn-assign-serial px-2.5 py-1 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white font-bold text-[11px] transition-colors cursor-pointer border border-red-200"
+                                  data-id="${o.id}"
+                                >
+                                  + Gán Số Seri
+                                </button>
+                              `
+                              : `<span class="text-amber-600 text-[11px]">Chưa gán seri</span>`
+                            : `<span class="text-slate-400 text-[11px]">Không cần seri</span>`
+                        }
                   </td>
                   <td class="p-3.5 text-center">
                     <select
@@ -151,13 +211,37 @@ function renderOrdersTable() {
 
 function bindOrderTableEvents() {
   // 1. Đổi trạng thái đơn hàng
-  document.querySelectorAll('.order-status-select').forEach(sel => {
+    document.querySelectorAll('.order-status-select').forEach(sel => {
     sel.onchange = async () => {
       const id = Number(sel.dataset.id);
       const newStatus = sel.value;
-      await mockService.updateOrderStatus(id, newStatus);
-      toast.success(`Đã cập nhật trạng thái đơn hàng #DH${id} sang "${newStatus}"`);
-      loadOrders();
+
+      const order = orders.find(o => Number(o.id) === id);
+      const oldStatus = order?.status || 'PENDING';
+
+      try {
+        sel.disabled = true;
+
+        await apiClient.updateOrderStatus(id, newStatus);
+
+        toast.success(
+          `Đã cập nhật trạng thái đơn hàng ${order?.orderCode || id}`
+        );
+
+        // Lấy lại dữ liệu thật từ Database
+        await loadOrders();
+
+      } catch (error) {
+        console.error('Lỗi cập nhật trạng thái đơn hàng:', error);
+
+        toast.error(
+          error.message || 'Không thể cập nhật trạng thái đơn hàng.'
+        );
+
+        // Khôi phục trạng thái cũ khi Backend từ chối
+        sel.value = oldStatus;
+        sel.disabled = false;
+      }
     };
   });
 

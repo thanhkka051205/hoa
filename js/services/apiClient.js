@@ -576,6 +576,76 @@ export const apiClient = {
     );
   },
 
+  // Cập nhật trạng thái đơn hàng
+  async updateOrderStatus(orderId, status) {
+    if (!orderId) {
+      throw new Error("Mã đơn hàng không hợp lệ.");
+    }
+
+    const allowedStatuses = [
+      "CONFIRMED",
+      "SHIPPING",
+      "COMPLETED",
+      "CANCELLED",
+    ];
+
+    const normalizedStatus = String(status || "").toUpperCase();
+
+    if (!allowedStatuses.includes(normalizedStatus)) {
+      throw new Error("Trạng thái đơn hàng không hợp lệ.");
+    }
+
+    const params = new URLSearchParams({
+      status: normalizedStatus.toLowerCase(),
+    });
+
+    return await request(
+      `/admin/orders/${orderId}/status?${params.toString()}`,
+      {
+        method: "PUT",
+        scope: "admin",
+      },
+    );
+  },
+
+  // ProductSerialController (/api/admin/product-serials)
+
+  // Lấy danh sách seri còn trong kho theo biến thể
+  async getAvailableSerials(variantId) {
+    return await request(
+      `/admin/product-serials/variant/${variantId}/available`,
+      {
+        scope: "admin",
+      }
+    );
+  },
+
+  // Gán seri cho sản phẩm trong đơn hàng
+  async assignSerial(serialId, orderItemId) {
+    return await request(
+      `/admin/product-serials/${serialId}/assign/${orderItemId}`,
+      {
+        method: "POST",
+        scope: "admin",
+      }
+    );
+  },
+
+  // Nhập seri vào kho
+  async importSerials(variantId, serialNumbers) {
+    return await request(
+      "/admin/product-serials/import",
+      {
+        method: "POST",
+        body: {
+          variantId,
+          serialNumbers,
+        },
+        scope: "admin",
+      }
+    );
+  },
+
   // Dashboard / Thống kê (điều chỉnh endpoint nếu BE đặt tên khác)
   async getDashboardStats() {
     return await request("/dashboard/stats", {
