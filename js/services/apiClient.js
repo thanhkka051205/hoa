@@ -44,9 +44,9 @@ async function request(
     "ngrok-skip-browser-warning": "true",
   };
 
-if (!isFormData) {
-  headers["Content-Type"] = "application/json";
-}
+  if (!isFormData) {
+    headers["Content-Type"] = "application/json";
+  }
 
   const token = tokenManager.get(scope);
   if (requireAuth && token) {
@@ -146,10 +146,10 @@ export const apiClient = {
     };
   },
 
-  async register({ fullName, email, password }) {
+  async register({ fullName, email, password, receiverPhone }) {
     const res = await request("/auth/register", {
       method: "POST",
-      body: { fullName, email, password },
+      body: { fullName, email, password, receiverPhone },
       requireAuth: false,
     });
     return toUser(res);
@@ -201,7 +201,7 @@ export const apiClient = {
     minPrice,
     maxPrice,
     keyword,
-    sort
+    sort,
   } = {}) {
     const params = new URLSearchParams();
 
@@ -226,7 +226,7 @@ export const apiClient = {
     if (sort) params.set("sort", sort);
 
     return await request(`/products?${params.toString()}`, {
-      requireAuth: false
+      requireAuth: false,
     });
   },
 
@@ -259,7 +259,7 @@ export const apiClient = {
     return await request("/admin/products", {
       method: "POST",
       body: productData,
-      scope: "admin"
+      scope: "admin",
     });
   },
 
@@ -267,14 +267,14 @@ export const apiClient = {
     return await request(`/admin/products/${id}`, {
       method: "PUT",
       body: productData,
-      scope: "admin"
+      scope: "admin",
     });
   },
 
   async deleteProduct(id) {
     return await request(`/admin/products/${id}`, {
       method: "DELETE",
-      scope: "admin"
+      scope: "admin",
     });
   },
 
@@ -283,7 +283,7 @@ export const apiClient = {
     return await request("/admin/product-variants", {
       method: "POST",
       body: variantData,
-      scope: "admin"
+      scope: "admin",
     });
   },
 
@@ -291,14 +291,14 @@ export const apiClient = {
     return await request(`/admin/product-variants/${id}`, {
       method: "PUT",
       body: variantData,
-      scope: "admin"
+      scope: "admin",
     });
   },
 
   async deleteProductVariant(id) {
     return await request(`/admin/product-variants/${id}`, {
       method: "DELETE",
-      scope: "admin"
+      scope: "admin",
     });
   },
 
@@ -308,14 +308,14 @@ export const apiClient = {
 
     formData.append("productId", productId);
 
-    files.forEach(file => {
+    files.forEach((file) => {
       formData.append("files", file);
     });
 
     return await request("/admin/product-images/upload-multiple", {
       method: "POST",
       body: formData,
-      scope: "admin"
+      scope: "admin",
     });
   },
 
@@ -445,9 +445,7 @@ export const apiClient = {
         receiverPhone: orderData.receiverPhone,
         shipAddress: orderData.shipAddress,
         paymentMethod: orderData.paymentMethod || "COD",
-        ...(orderData.couponCode
-          ? { couponCode: orderData.couponCode }
-          : {}),
+        ...(orderData.couponCode ? { couponCode: orderData.couponCode } : {}),
       },
     });
   },
@@ -582,12 +580,7 @@ export const apiClient = {
       throw new Error("Mã đơn hàng không hợp lệ.");
     }
 
-    const allowedStatuses = [
-      "CONFIRMED",
-      "SHIPPING",
-      "COMPLETED",
-      "CANCELLED",
-    ];
+    const allowedStatuses = ["CONFIRMED", "SHIPPING", "COMPLETED", "CANCELLED"];
 
     const normalizedStatus = String(status || "").toUpperCase();
 
@@ -616,7 +609,7 @@ export const apiClient = {
       `/admin/product-serials/variant/${variantId}/available`,
       {
         scope: "admin",
-      }
+      },
     );
   },
 
@@ -627,7 +620,7 @@ export const apiClient = {
       {
         method: "POST",
         scope: "admin",
-      }
+      },
     );
   },
 
@@ -638,26 +631,23 @@ export const apiClient = {
       {
         method: "POST",
         body: {
-          serialNo: String(serialNo || "").trim()
+          serialNo: String(serialNo || "").trim(),
         },
-        scope: "admin"
-      }
+        scope: "admin",
+      },
     );
   },
 
   // Nhập seri vào kho
   async importSerials(variantId, serialNumbers) {
-    return await request(
-      "/admin/product-serials/import",
-      {
-        method: "POST",
-        body: {
-          variantId,
-          serialNumbers,
-        },
-        scope: "admin",
-      }
-    );
+    return await request("/admin/product-serials/import", {
+      method: "POST",
+      body: {
+        variantId,
+        serialNumbers,
+      },
+      scope: "admin",
+    });
   },
 
   // Dashboard / Thống kê (điều chỉnh endpoint nếu BE đặt tên khác)
