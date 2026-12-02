@@ -1,23 +1,24 @@
 /**
  * Script Tài Khoản & Phân Quyền (admin/users.html)
  * Tái tạo 100% diện mạo và class Tailwind từ UserListView.vue (commit 1a9e3c2)
- * Bổ sung: Sửa thông tin tài khoản & Xóa tài khoản (chặn xóa ADMIN)
+ * Nâng cấp: Modal thêm nhân viên đầy đủ trường thông tin, khóa sửa Email khi Update, chặn xóa ADMIN
  */
-import { mountAdminLayout } from "../components/adminLayout.js";
-import { mockService } from "../services/mockService.js";
-import { apiClient } from "../services/apiClient.js";
-import { API_CONFIG } from "../config/apiConfig.js";
-import { toUser } from "../services/adapters.js";
-import { authStore } from "../stores/authStore.js";
-import { formatDate } from "../core/format.js";
-import { esc } from "../core/dom.js";
-import { openModal, confirmDialog } from "../components/modal.js";
-import { toast } from "../components/toast.js";
+import { mountAdminLayout } from '../components/adminLayout.js';
+import { mockService } from '../services/mockService.js';
+import { apiClient } from '../services/apiClient.js';
+import { API_CONFIG } from '../config/apiConfig.js';
+import { toUser } from '../services/adapters.js';
+import { authStore } from '../stores/authStore.js';
+import { formatDate } from '../core/format.js';
+import { validateEmail, validatePhone } from '../core/validate.js';
+import { esc } from '../core/dom.js';
+import { openModal, confirmDialog } from '../components/modal.js';
+import { toast } from '../components/toast.js';
 
 let users = [];
 
 function isUsersApiEnabled() {
-  return Boolean(API_CONFIG.USE_API && API_CONFIG.DOMAINS?.users !== "local");
+  return Boolean(API_CONFIG.USE_API && API_CONFIG.DOMAINS?.users !== 'local');
 }
 
 function shouldFallbackToMock(err) {
@@ -26,49 +27,47 @@ function shouldFallbackToMock(err) {
 
 // Kiểm tra tài khoản Admin được bảo vệ không cho xóa
 function isProtectedAdmin(u) {
-  const role = String(u?.role || "")
-    .trim()
-    .toUpperCase();
+  const role = String(u?.role || '').trim().toUpperCase();
   const id = Number(u?.id ?? u?.userId);
-  return role === "ADMIN" || id === 4 || id === 37;
+  return role === 'ADMIN' || id === 4 || id === 37;
 }
 
-// Helper gọi API xóa user (dùng apiClient.deleteUser nếu có, fallback sang fetch)
+// Helper gọi API xóa user
 async function callDeleteUserApi(id) {
-  if (typeof apiClient.deleteUser === "function") {
+  if (typeof apiClient.deleteUser === 'function') {
     return await apiClient.deleteUser(id);
   }
   const token =
-    localStorage.getItem("token") ||
-    localStorage.getItem("accessToken") ||
-    localStorage.getItem("jwt");
+    localStorage.getItem('token') ||
+    localStorage.getItem('accessToken') ||
+    localStorage.getItem('jwt');
   const baseUrl = (
     apiClient?.baseUrl ||
     apiClient?.BASE_URL ||
     import.meta?.env?.VITE_API_BASE_URL ||
-    "https://hoa-backend-xzak.onrender.com"
-  ).replace(/\/$/, "");
+    'https://hoa-backend-xzak.onrender.com'
+  ).replace(/\/$/, '');
 
   const res = await fetch(`${baseUrl}/api/users/${id}`, {
-    method: "DELETE",
+    method: 'DELETE',
     headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {})
+    }
   });
 
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
     throw new Error(
       errBody.message ||
-        "Không thể xóa tài khoản (tài khoản có thể đang liên kết với đơn hàng hoặc được bảo vệ).",
+        'Không thể xóa tài khoản (tài khoản có thể đang liên kết với đơn hàng hoặc được bảo vệ).'
     );
   }
   return true;
 }
 
 export async function initAdminUsersPage() {
-  const allowed = mountAdminLayout("users");
+  const allowed = mountAdminLayout('users');
   if (!allowed) return;
 
   await loadUsers();
@@ -92,13 +91,13 @@ async function loadUsers() {
     }
   } catch (err) {
     users = [];
-    toast.error(err?.message || "Không thể tải danh sách người dùng.");
+    toast.error(err?.message || 'Không thể tải danh sách người dùng.');
   }
   renderUsersTable();
 }
 
 function renderUsersTable() {
-  const content = document.getElementById("users-content");
+  const content = document.getElementById('users-content');
   if (!content) return;
 
   content.innerHTML = `
@@ -148,54 +147,53 @@ function renderUsersTable() {
                     </td>
                   </tr>`
                 : users
-                    .map((u) => {
+                    .map(u => {
                       const uid = u.id ?? u.userId;
                       const protectedAdmin = isProtectedAdmin(u);
-                      const isActive =
-                        u.status !== false && u.isActive !== false;
+                      const isActive = u.status !== false && u.isActive !== false;
 
                       return `
               <tr class="hover:bg-slate-50/60 transition-colors">
                 <td class="p-3.5 font-bold text-slate-900">
                   <div class="flex items-center gap-2.5">
-                    <div class="w-7 h-7 rounded-full ${protectedAdmin ? "bg-red-100 text-[#DC2626]" : "bg-slate-100 text-slate-700"} flex items-center justify-center font-bold text-xs shrink-0">
-                      ${esc((u.fullName || "U").charAt(0).toUpperCase())}
+                    <div class="w-7 h-7 rounded-full ${protectedAdmin ? 'bg-red-100 text-[#DC2626]' : 'bg-slate-100 text-slate-700'} flex items-center justify-center font-bold text-xs shrink-0">
+                      ${esc((u.fullName || 'U').charAt(0).toUpperCase())}
                     </div>
                     <div>
                       <span class="block">${esc(u.fullName)}</span>
-                      ${protectedAdmin ? '<span class="text-[10px] font-semibold text-[#DC2626]">Quản trị hệ thống</span>' : ""}
+                      ${protectedAdmin ? '<span class="text-[10px] font-semibold text-[#DC2626]">Quản trị hệ thống</span>' : ''}
                     </div>
                   </div>
                 </td>
                 <td class="p-3.5">
                   <p class="text-slate-900 font-medium">${esc(u.email)}</p>
-                  <p class="text-slate-400 font-mono text-[11px]">${esc(u.phone || "Chưa cập nhật")}</p>
+                  <p class="text-slate-400 font-mono text-[11px]">${esc(u.phone || 'Chưa cập nhật')}</p>
                 </td>
                 <td class="p-3.5 text-slate-600">
-                  ${esc(u.address || "Hà Nội")}
+                  ${esc(u.address || 'Showroom Đình Xuyên, Gia Lâm')}
                 </td>
                 <td class="p-3.5 text-center">
                   <select
-                    class="user-role-select h-8 px-2 rounded-lg border text-xs font-bold cursor-pointer outline-hidden ${u.role === "ADMIN" ? "bg-red-50 text-[#DC2626] border-red-200" : u.role === "STAFF" ? "bg-emerald-50 text-emerald-800 border-emerald-200" : "bg-slate-50 text-slate-700 border-slate-200"}"
+                    class="user-role-select h-8 px-2 rounded-lg border text-xs font-bold cursor-pointer outline-hidden ${u.role === 'ADMIN' ? 'bg-red-50 text-[#DC2626] border-red-200' : u.role === 'STAFF' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-700 border-slate-200'}"
                     data-id="${uid}"
                     data-prev-role="${esc(u.role)}"
                     data-name="${esc(u.fullName)}"
-                    ${protectedAdmin ? 'disabled title="Không thể hạ quyền tài khoản Admin được bảo vệ"' : ""}
+                    ${protectedAdmin ? 'disabled title="Không thể hạ quyền tài khoản Admin được bảo vệ"' : ''}
                   >
-                    <option value="CUSTOMER" ${u.role === "CUSTOMER" ? "selected" : ""}>Khách hàng (Customer)</option>
-                    <option value="STAFF" ${u.role === "STAFF" ? "selected" : ""}>Nhân viên (Staff)</option>
-                    <option value="ADMIN" ${u.role === "ADMIN" ? "selected" : ""}>Quản trị viên (Admin)</option>
+                    <option value="CUSTOMER" ${u.role === 'CUSTOMER' ? 'selected' : ''}>Khách hàng (Customer)</option>
+                    <option value="STAFF" ${u.role === 'STAFF' ? 'selected' : ''}>Nhân viên (Staff)</option>
+                    <option value="ADMIN" ${u.role === 'ADMIN' ? 'selected' : ''}>Quản trị viên (Admin)</option>
                   </select>
                 </td>
                 <td class="p-3.5 text-center">
                   <button
                     type="button"
-                    class="btn-toggle-status px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${isActive ? "bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100" : "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100"}"
+                    class="btn-toggle-status px-2.5 py-1 rounded-full text-[11px] font-bold cursor-pointer transition-colors ${isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'}"
                     data-id="${uid}"
                     data-status="${isActive}"
                     ${protectedAdmin ? 'disabled title="Không thể khóa tài khoản Admin"' : 'title="Bấm để đổi trạng thái tài khoản"'}
                   >
-                    ${isActive ? "● Hoạt động" : "○ Đã khóa"}
+                    ${isActive ? '● Hoạt động' : '○ Đã khóa'}
                   </button>
                 </td>
                 <td class="p-3.5 text-center font-mono text-slate-500">
@@ -238,7 +236,7 @@ function renderUsersTable() {
               </tr>
             `;
                     })
-                    .join("")
+                    .join('')
             }
           </tbody>
         </table>
@@ -252,26 +250,26 @@ function renderUsersTable() {
 
 function bindUserEvents() {
   // 1. Đổi vai trò tài khoản
-  document.querySelectorAll(".user-role-select").forEach((sel) => {
+  document.querySelectorAll('.user-role-select').forEach(sel => {
     sel.onchange = async () => {
       const id = Number(sel.dataset.id);
-      const prevRole = sel.dataset.prevRole || "CUSTOMER";
+      const prevRole = sel.dataset.prevRole || 'CUSTOMER';
       const newRole = sel.value;
       const userName = sel.dataset.name || `#${id}`;
       const currentAdmin = authStore.getAdminUser();
 
       if (currentAdmin?.id != null && Number(currentAdmin.id) === id) {
         sel.value = prevRole;
-        toast.warning("Bạn không thể tự thay đổi vai trò của chính mình.");
+        toast.warning('Bạn không thể tự thay đổi vai trò của chính mình.');
         return;
       }
 
       const confirmed = await confirmDialog({
-        title: "Xác nhận đổi vai trò",
+        title: 'Xác nhận đổi vai trò',
         message: `Bạn có chắc chắn muốn đổi vai trò tài khoản "${userName}" từ ${prevRole} sang ${newRole}?`,
-        confirmText: "Xác nhận",
-        cancelText: "Hủy bỏ",
-        danger: newRole === "ADMIN",
+        confirmText: 'Xác nhận',
+        cancelText: 'Hủy bỏ',
+        danger: newRole === 'ADMIN'
       });
 
       if (!confirmed) {
@@ -298,24 +296,22 @@ function bindUserEvents() {
         await loadUsers();
       } catch (err) {
         sel.value = prevRole;
-        toast.error(
-          err?.message || "Không thể cập nhật phân quyền người dùng.",
-        );
+        toast.error(err?.message || 'Không thể cập nhật phân quyền người dùng.');
       }
     };
   });
 
   // 2. Đổi trạng thái hoạt động tài khoản (status: boolean)
-  document.querySelectorAll(".btn-toggle-status").forEach((btn) => {
+  document.querySelectorAll('.btn-toggle-status').forEach(btn => {
     btn.onclick = async () => {
       const id = Number(btn.dataset.id);
-      const targetUser = users.find((u) => Number(u.id ?? u.userId) === id);
+      const targetUser = users.find(u => Number(u.id ?? u.userId) === id);
       if (isProtectedAdmin(targetUser)) {
-        toast.warning("Không thể khóa tài khoản Quản trị viên!");
+        toast.warning('Không thể khóa tài khoản Quản trị viên!');
         return;
       }
 
-      const currentStatus = btn.dataset.status === "true";
+      const currentStatus = btn.dataset.status === 'true';
       const newStatus = !currentStatus;
 
       try {
@@ -325,8 +321,8 @@ function bindUserEvents() {
                 fullName: targetUser.fullName,
                 email: targetUser.email,
                 phone: targetUser.phone,
-                role: (targetUser.role || "CUSTOMER").toLowerCase(),
-                status: newStatus,
+                role: (targetUser.role || 'CUSTOMER').toLowerCase(),
+                status: newStatus
               }
             : { status: newStatus };
 
@@ -343,57 +339,100 @@ function bindUserEvents() {
           await mockService.updateUserStatus(id, newStatus);
         }
 
-        toast.info(
-          `Tài khoản đã được chuyển sang trạng thái: ${newStatus ? "Hoạt động" : "Tạm khóa"}`,
-        );
+        toast.info(`Tài khoản đã được chuyển sang trạng thái: ${newStatus ? 'Hoạt động' : 'Tạm khóa'}`);
         await loadUsers();
       } catch (err) {
-        toast.error(err?.message || "Không thể cập nhật trạng thái tài khoản.");
+        toast.error(err?.message || 'Không thể cập nhật trạng thái tài khoản.');
       }
     };
   });
 
-  // 3. Sửa thông tin tài khoản
-  document.querySelectorAll(".btn-edit-user").forEach((btn) => {
+  // 3. Sửa thông tin tài khoản (KHÔNG CHO SỬA EMAIL)
+  document.querySelectorAll('.btn-edit-user').forEach(btn => {
     btn.onclick = () => {
       const id = Number(btn.dataset.id);
-      const targetUser = users.find((u) => Number(u.id ?? u.userId) === id);
+      const targetUser = users.find(u => Number(u.id ?? u.userId) === id);
       if (!targetUser) return;
 
       const protectedAdmin = isProtectedAdmin(targetUser);
-      const isActive =
-        targetUser.status !== false && targetUser.isActive !== false;
+      const isActive = targetUser.status !== false && targetUser.isActive !== false;
 
       const modal = openModal({
         title: `Cập Nhật Tài Khoản #${id}`,
         bodyHtml: `
           <form id="edit-user-form" class="space-y-3.5 text-xs">
             <div>
+              <label class="block font-bold text-slate-700 mb-1">
+                Email đăng nhập <span class="text-[10px] font-normal text-slate-400">(Cố định, không thể thay đổi)</span>:
+              </label>
+              <input
+                type="email"
+                id="edit-user-email"
+                value="${esc(targetUser.email || '')}"
+                readonly
+                disabled
+                class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold bg-slate-100 text-slate-500 cursor-not-allowed select-none"
+              />
+            </div>
+
+            <div>
               <label class="block font-bold text-slate-700 mb-1">Họ và tên <span class="text-[#DC2626]">*</span>:</label>
-              <input type="text" id="edit-user-name" value="${esc(targetUser.fullName || "")}" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden" required />
+              <input
+                type="text"
+                id="edit-user-name"
+                value="${esc(targetUser.fullName || '')}"
+                placeholder="Nhập họ và tên..."
+                class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
+                required
+              />
             </div>
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Email đăng nhập <span class="text-[#DC2626]">*</span>:</label>
-              <input type="email" id="edit-user-email" value="${esc(targetUser.email || "")}" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden" required />
-            </div>
-            <div>
-              <label class="block font-bold text-slate-700 mb-1">Số điện thoại:</label>
-              <input type="tel" id="edit-user-phone" value="${esc(targetUser.phone || "")}" placeholder="Ví dụ: 0988123456" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono" />
-            </div>
-            <div class="grid grid-cols-2 gap-3">
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="block font-bold text-slate-700 mb-1">Vai trò:</label>
-                <select id="edit-user-role" ${protectedAdmin ? "disabled" : ""} class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden">
-                  <option value="CUSTOMER" ${targetUser.role === "CUSTOMER" ? "selected" : ""}>Khách hàng (Customer)</option>
-                  <option value="STAFF" ${targetUser.role === "STAFF" ? "selected" : ""}>Nhân viên (Staff)</option>
-                  <option value="ADMIN" ${targetUser.role === "ADMIN" ? "selected" : ""}>Quản trị viên (Admin)</option>
+                <label class="block font-bold text-slate-700 mb-1">Số điện thoại <span class="text-[#DC2626]">*</span>:</label>
+                <input
+                  type="tel"
+                  id="edit-user-phone"
+                  value="${esc(targetUser.phone || '')}"
+                  placeholder="Ví dụ: 0988123456"
+                  class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono"
+                />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Khu vực / Cơ sở:</label>
+                <input
+                  type="text"
+                  id="edit-user-address"
+                  value="${esc(targetUser.address || 'Showroom Đình Xuyên, Gia Lâm')}"
+                  placeholder="Nhập địa chỉ..."
+                  class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
+                />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block font-bold text-slate-700 mb-1">Vai trò phân quyền:</label>
+                <select
+                  id="edit-user-role"
+                  ${protectedAdmin ? 'disabled' : ''}
+                  class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                >
+                  <option value="CUSTOMER" ${targetUser.role === 'CUSTOMER' ? 'selected' : ''}>Khách hàng (Customer)</option>
+                  <option value="STAFF" ${targetUser.role === 'STAFF' ? 'selected' : ''}>Nhân viên (Staff)</option>
+                  <option value="ADMIN" ${targetUser.role === 'ADMIN' ? 'selected' : ''}>Quản trị viên (Admin)</option>
                 </select>
               </div>
               <div>
-                <label class="block font-bold text-slate-700 mb-1">Trạng thái:</label>
-                <select id="edit-user-status" ${protectedAdmin ? "disabled" : ""} class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden">
-                  <option value="true" ${isActive ? "selected" : ""}>Hoạt động</option>
-                  <option value="false" ${!isActive ? "selected" : ""}>Tạm khóa</option>
+                <label class="block font-bold text-slate-700 mb-1">Trạng thái tài khoản:</label>
+                <select
+                  id="edit-user-status"
+                  ${protectedAdmin ? 'disabled' : ''}
+                  class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden disabled:bg-slate-100 disabled:text-slate-500"
+                >
+                  <option value="true" ${isActive ? 'selected' : ''}>● Hoạt động</option>
+                  <option value="false" ${!isActive ? 'selected' : ''}>○ Tạm khóa</option>
                 </select>
               </div>
             </div>
@@ -404,37 +443,34 @@ function bindUserEvents() {
             Lưu Thay Đổi
           </button>
         `,
-        maxWidth: "460px",
+        maxWidth: '480px'
       });
 
-      const updateBtn = modal.element.querySelector("#btn-update-user-submit");
-      updateBtn?.addEventListener("click", async () => {
-        const fullName = modal.element
-          .querySelector("#edit-user-name")
-          ?.value?.trim();
-        const email = modal.element
-          .querySelector("#edit-user-email")
-          ?.value?.trim();
-        const phone = modal.element
-          .querySelector("#edit-user-phone")
-          ?.value?.trim();
-        const role =
-          modal.element.querySelector("#edit-user-role")?.value ||
-          targetUser.role;
-        const statusVal =
-          modal.element.querySelector("#edit-user-status")?.value === "true";
+      const updateBtn = modal.element.querySelector('#btn-update-user-submit');
+      updateBtn?.addEventListener('click', async () => {
+        const fullName = modal.element.querySelector('#edit-user-name')?.value?.trim();
+        const phone = modal.element.querySelector('#edit-user-phone')?.value?.trim();
+        const address = modal.element.querySelector('#edit-user-address')?.value?.trim();
+        const role = modal.element.querySelector('#edit-user-role')?.value || targetUser.role;
+        const statusVal = modal.element.querySelector('#edit-user-status')?.value === 'true';
 
-        if (!fullName || !email) {
-          toast.warning("Vui lòng nhập đầy đủ họ tên và email!");
+        if (!fullName) {
+          toast.warning('Vui lòng nhập họ và tên!');
+          return;
+        }
+        if (phone && !validatePhone(phone)) {
+          toast.warning('Số điện thoại không hợp lệ (cần đúng 10 số, đầu số VN)!');
           return;
         }
 
+        // Luôn giữ nguyên targetUser.email, tuyệt đối không lấy từ input
         const payload = {
           fullName,
-          email,
+          email: targetUser.email,
           phone,
-          role: protectedAdmin ? "ADMIN" : role.toLowerCase(),
-          status: protectedAdmin ? true : statusVal,
+          address,
+          role: protectedAdmin ? 'ADMIN' : role.toLowerCase(),
+          status: protectedAdmin ? true : statusVal
         };
 
         updateBtn.disabled = true;
@@ -448,9 +484,7 @@ function bindUserEvents() {
           modal.close();
           await loadUsers();
         } catch (err) {
-          toast.error(
-            err?.message || "Không thể cập nhật thông tin tài khoản.",
-          );
+          toast.error(err?.message || 'Không thể cập nhật thông tin tài khoản.');
         } finally {
           updateBtn.disabled = false;
         }
@@ -459,23 +493,23 @@ function bindUserEvents() {
   });
 
   // 4. Xóa tài khoản (chặn xóa ADMIN)
-  document.querySelectorAll(".btn-delete-user").forEach((btn) => {
+  document.querySelectorAll('.btn-delete-user').forEach(btn => {
     btn.onclick = async () => {
       const id = Number(btn.dataset.id);
       const userName = btn.dataset.name || `#${id}`;
-      const targetUser = users.find((u) => Number(u.id ?? u.userId) === id);
+      const targetUser = users.find(u => Number(u.id ?? u.userId) === id);
 
       if (isProtectedAdmin(targetUser)) {
-        toast.error("Không được phép xóa tài khoản Quản trị viên (ADMIN)!");
+        toast.error('Không được phép xóa tài khoản Quản trị viên (ADMIN)!');
         return;
       }
 
       const confirmed = await confirmDialog({
-        title: "Xác nhận xóa tài khoản",
+        title: 'Xác nhận xóa tài khoản',
         message: `Bạn có chắc chắn muốn xóa vĩnh viễn tài khoản "${userName}"? Thao tác này không thể hoàn tác.`,
-        confirmText: "Xóa vĩnh viễn",
-        cancelText: "Hủy bỏ",
-        danger: true,
+        confirmText: 'Xóa vĩnh viễn',
+        cancelText: 'Hủy bỏ',
+        danger: true
       });
 
       if (!confirmed) return;
@@ -490,34 +524,109 @@ function bindUserEvents() {
         toast.success(`Đã xóa tài khoản "${userName}" thành công!`);
         await loadUsers();
       } catch (err) {
-        toast.error(err?.message || "Không thể xóa tài khoản này.");
+        toast.error(err?.message || 'Không thể xóa tài khoản này.');
       } finally {
         btn.disabled = false;
       }
     };
   });
 
-  // 5. Thêm tài khoản nhân viên mới
-  document.getElementById("btn-add-staff")?.addEventListener("click", () => {
+  // 5. Thêm tài khoản nhân viên mới (Đầy đủ thông tin chi tiết)
+  document.getElementById('btn-add-staff')?.addEventListener('click', () => {
     const modal = openModal({
-      title: "Thêm Tài Khoản Nhân Viên Showroom (FR-11.6)",
+      title: 'Thêm Tài Khoản Nhân Viên Mới (FR-11.6)',
       bodyHtml: `
         <form id="new-staff-form" class="space-y-3.5 text-xs">
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Họ tên nhân viên <span class="text-[#DC2626]">*</span>:</label>
-            <input type="text" id="staff-name" placeholder="Ví dụ: Lê Thị Mai" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden" required />
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Họ và tên nhân viên <span class="text-[#DC2626]">*</span>:</label>
+              <input
+                type="text"
+                id="staff-name"
+                placeholder="Ví dụ: Lê Thị Mai"
+                class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
+                required
+              />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Số điện thoại <span class="text-[#DC2626]">*</span>:</label>
+              <input
+                type="tel"
+                id="staff-phone"
+                placeholder="Ví dụ: 0988111222"
+                class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono"
+                required
+              />
+            </div>
           </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Email đăng nhập <span class="text-[#DC2626]">*</span>:</label>
-            <input type="email" id="staff-email" placeholder="nhanvien2@phahang.vn" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden" required />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Email đăng nhập <span class="text-[#DC2626]">*</span>:</label>
+              <input
+                type="email"
+                id="staff-email"
+                placeholder="nhanvien@phahang.vn"
+                class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
+                required
+              />
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Mật khẩu khởi tạo <span class="text-[#DC2626]">*</span>:</label>
+              <div class="relative">
+                <input
+                  type="password"
+                  id="staff-pass"
+                  placeholder="Tối thiểu 8 ký tự..."
+                  minlength="8"
+                  class="w-full h-10 pl-3.5 pr-9 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono"
+                  required
+                />
+                <button
+                  type="button"
+                  id="btn-toggle-staff-pass"
+                  title="Hiện / Ẩn mật khẩu"
+                  class="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                >
+                  <i data-lucide="eye" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
           </div>
-          <div>
-            <label class="block font-bold text-slate-700 mb-1">Số điện thoại:</label>
-            <input type="tel" id="staff-phone" placeholder="0988111222" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono" />
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Vai trò phân quyền <span class="text-[#DC2626]">*</span>:</label>
+              <select
+                id="staff-role"
+                class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden"
+              >
+                <option value="STAFF" selected>Nhân viên (Staff)</option>
+                <option value="CUSTOMER">Khách hàng (Customer)</option>
+                <option value="ADMIN">Quản trị viên (Admin)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-slate-700 mb-1">Trạng thái kích hoạt:</label>
+              <select
+                id="staff-status"
+                class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold bg-white focus:border-[#DC2626] outline-hidden"
+              >
+                <option value="true" selected>● Kích hoạt ngay</option>
+                <option value="false">○ Tạm khóa</option>
+              </select>
+            </div>
           </div>
+
           <div>
-            <label class="block font-bold text-slate-700 mb-1">Mật khẩu khởi tạo <span class="text-[#DC2626]">*</span>:</label>
-            <input type="password" id="staff-pass" value="staff123" minlength="8" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono" required />
+            <label class="block font-bold text-slate-700 mb-1">Địa chỉ / Cơ sở làm việc:</label>
+            <input
+              type="text"
+              id="staff-address"
+              value="Showroom Đình Xuyên, Gia Lâm"
+              placeholder="Nhập địa chỉ làm việc..."
+              class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
+            />
           </div>
         </form>
       `,
@@ -526,64 +635,84 @@ function bindUserEvents() {
           Khởi Tạo Tài Khoản
         </button>
       `,
-      maxWidth: "460px",
+      maxWidth: '520px'
     });
 
-    modal.element
-      .querySelector("#btn-save-staff")
-      ?.addEventListener("click", async () => {
-        const name = modal.element.querySelector("#staff-name")?.value?.trim();
-        const email = modal.element
-          .querySelector("#staff-email")
-          ?.value?.trim();
-        const phone = modal.element
-          .querySelector("#staff-phone")
-          ?.value?.trim();
-        const password =
-          modal.element.querySelector("#staff-pass")?.value || "";
+    window.lucide?.createIcons();
 
-        if (!name || !email) {
-          toast.warning("Vui lòng điền đủ họ tên và email!");
-          return;
-        }
-        if (password.length < 8) {
-          toast.warning("Mật khẩu khởi tạo phải có tối thiểu 8 ký tự!");
-          return;
-        }
+    // Nút ẩn/hiện mật khẩu trong modal thêm nhân viên
+    const passInput = modal.element.querySelector('#staff-pass');
+    const togglePassBtn = modal.element.querySelector('#btn-toggle-staff-pass');
+    togglePassBtn?.addEventListener('click', () => {
+      if (!passInput) return;
+      const isHidden = passInput.type === 'password';
+      passInput.type = isHidden ? 'text' : 'password';
+      togglePassBtn.innerHTML = `<i data-lucide="${isHidden ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+      window.lucide?.createIcons();
+    });
 
-        const payload = {
-          fullName: name,
-          email,
-          phone,
-          password,
-          role: "STAFF",
-          address: "Showroom Đình Xuyên, Gia Lâm",
-        };
+    const saveBtn = modal.element.querySelector('#btn-save-staff');
+    saveBtn?.addEventListener('click', async () => {
+      const name = modal.element.querySelector('#staff-name')?.value?.trim();
+      const phone = modal.element.querySelector('#staff-phone')?.value?.trim();
+      const email = modal.element.querySelector('#staff-email')?.value?.trim();
+      const password = modal.element.querySelector('#staff-pass')?.value?.trim() || '';
+      const role = modal.element.querySelector('#staff-role')?.value || 'STAFF';
+      const status = modal.element.querySelector('#staff-status')?.value === 'true';
+      const address = modal.element.querySelector('#staff-address')?.value?.trim() || 'Showroom Đình Xuyên, Gia Lâm';
 
-        try {
-          if (isUsersApiEnabled()) {
-            try {
-              await apiClient.createUser(payload);
-            } catch (err) {
-              if (shouldFallbackToMock(err)) {
-                await mockService.createUser(payload);
-              } else {
-                throw err;
-              }
+      if (!name) {
+        toast.warning('Vui lòng nhập họ và tên nhân viên!');
+        return;
+      }
+      if (!phone || !validatePhone(phone)) {
+        toast.warning('Vui lòng nhập số điện thoại hợp lệ (10 số, đầu số VN)!');
+        return;
+      }
+      if (!email || !validateEmail(email)) {
+        toast.warning('Vui lòng nhập địa chỉ email hợp lệ!');
+        return;
+      }
+      if (password.length < 8) {
+        toast.warning('Mật khẩu khởi tạo phải có tối thiểu 8 ký tự!');
+        return;
+      }
+
+      const payload = {
+        fullName: name,
+        email,
+        phone,
+        password,
+        role: role.toLowerCase(),
+        status,
+        address
+      };
+
+      saveBtn.disabled = true;
+      try {
+        if (isUsersApiEnabled()) {
+          try {
+            await apiClient.createUser(payload);
+          } catch (err) {
+            if (shouldFallbackToMock(err)) {
+              await mockService.createUser(payload);
+            } else {
+              throw err;
             }
-          } else {
-            await mockService.createUser(payload);
           }
-
-          toast.success(`Đã tạo tài khoản nhân viên ${name} thành công!`);
-          modal.close();
-          await loadUsers();
-        } catch (err) {
-          toast.error(
-            err?.message || "Không thể khởi tạo tài khoản nhân viên.",
-          );
+        } else {
+          await mockService.createUser(payload);
         }
-      });
+
+        toast.success(`Đã tạo tài khoản ${name} (${role}) thành công!`);
+        modal.close();
+        await loadUsers();
+      } catch (err) {
+        toast.error(err?.message || 'Không thể khởi tạo tài khoản.');
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
   });
 }
 
