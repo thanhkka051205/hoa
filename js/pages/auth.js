@@ -88,8 +88,6 @@ export function initAuthPage() {
 
         <!-- Mẹo tài khoản thử nghiệm -->
         <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600 space-y-1 font-medium">
-          <p class="font-bold text-slate-800">Tài khoản khách hàng thử nghiệm:</p>
-          <p class="font-mono">Email: <strong>khachhang@gmail.com</strong> | Pass: <strong>123456</strong></p>
           <div class="pt-1 border-t border-slate-200 text-[10px] text-slate-400">
             Nếu bạn là Quản trị viên hoặc Nhân viên Showroom: <a href="/admin/login.html" class="text-[#DC2626] font-bold hover:underline">Vào Cổng Admin riêng</a>
           </div>
