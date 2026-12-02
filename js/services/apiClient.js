@@ -631,6 +631,20 @@ export const apiClient = {
     );
   },
 
+  // Admin nhập seri trực tiếp cho sản phẩm trong đơn hàng
+  async assignSerialManually(orderItemId, serialNo) {
+    return await request(
+      `/admin/product-serials/assign-manual/${orderItemId}`,
+      {
+        method: "POST",
+        body: {
+          serialNo: String(serialNo || "").trim()
+        },
+        scope: "admin"
+      }
+    );
+  },
+
   // Nhập seri vào kho
   async importSerials(variantId, serialNumbers) {
     return await request(

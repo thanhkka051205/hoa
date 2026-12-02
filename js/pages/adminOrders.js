@@ -103,7 +103,7 @@ function renderOrdersTable() {
         <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng (FR-07.5 & Wireframe Hình 13):</span>
       </div>
       <p class="leading-relaxed">
-        Sau khi xác nhận đơn hàng (CONFIRMED), nhân viên showroom bấm nút <strong>"Gán Số Seri"</strong> để gán số seri cho từng sản phẩm cần quản lý seri. Hệ thống chỉ cho phép chuyển sang <strong>Đang giao & lắp đặt (SHIPPING)</strong> khi tất cả sản phẩm bắt buộc đã được gán seri. để gán số seri máy xuất kho (Tivi, Điều hòa, Tủ lạnh). Hệ thống sẽ tự động tạo hồ sơ bảo hành điện tử chính hãng để khách hàng tra cứu online.
+        Sau khi xác nhận đơn hàng (CONFIRMED), nhân viên showroom bấm nút <strong>"Gán Số Seri"</strong> để chọn số seri cho từng sản phẩm cần quản lý seri. Hệ thống chỉ cho phép chuyển sang <strong>Đang giao & lắp đặt (SHIPPING)</strong> khi tất cả sản phẩm bắt buộc đã được gán seri.
       </p>
     </div>
 
@@ -147,33 +147,55 @@ function renderOrdersTable() {
                     </span>
                   </td>
                   <td class="p-3.5 text-center">
-                    ${
-                      (o.items || []).some(item => item.serialNo)
-                        ? `
-                          <div class="flex flex-col gap-1">
-                            ${(o.items || [])
-                              .filter(item => item.serialNo)
-                              .map(item => `
-                                <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
-                                ${esc(item.serialNo)}
-                              </span>
-                            `).join('')}
-                          </div>
-                        `
-                          : (o.items || []).some(item => item.trackSerial)
-                            ? o.status === 'CONFIRMED'
-                              ? `
-                                <button
-                                  type="button"
-                                  class="btn-assign-serial px-2.5 py-1 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white font-bold text-[11px] transition-colors cursor-pointer border border-red-200"
-                                  data-id="${o.id}"
-                                >
-                                  + Gán Số Seri
-                                </button>
-                              `
-                              : `<span class="text-amber-600 text-[11px]">Chưa gán seri</span>`
-                            : `<span class="text-slate-400 text-[11px]">Không cần seri</span>`
-                        }
+                    ${(() => {
+                      const serialItems = (o.items || []).filter(
+                        item => item.trackSerial
+                      );
+
+                      const assignedItems = serialItems.filter(
+                        item => item.serialNo
+                      );
+
+                      const unassignedItems = serialItems.filter(
+                        item => !item.serialNo
+                      );
+
+                      if (serialItems.length === 0) {
+                        return `<span class="text-slate-400 text-[11px]">
+                          Không cần seri
+                        </span>`;
+                      }
+
+                      return `
+                        <div class="flex flex-col gap-1 items-center">
+                          ${assignedItems.map(item => `
+                            <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
+                              ${esc(item.serialNo)}
+                            </span>
+                          `).join('')}
+
+                          ${
+                            unassignedItems.length > 0
+                              ? o.status === 'CONFIRMED'
+                                ? `
+                                  <button
+                                    type="button"
+                                    class="btn-assign-serial px-2.5 py-1 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white font-bold text-[11px] cursor-pointer border border-red-200"
+                                    data-id="${o.id}"
+                                  >
+                                    + Gán ${unassignedItems.length} Seri
+                                  </button>
+                                `
+                                : `<span class="text-amber-600 text-[11px]">
+                                    Còn ${unassignedItems.length} seri chưa gán
+                                  </span>`
+                              : `<span class="text-emerald-600 text-[11px]">
+                                  Đã gán đủ seri
+                                </span>`
+                          }
+                        </div>
+                      `;
+                    })()}
                   </td>
                   <td class="p-3.5 text-center">
                     <select
@@ -296,50 +318,175 @@ function bindOrderTableEvents() {
   });
 }
 
-function openAssignSerialModal(orderId) {
+async function openAssignSerialModal(orderId) {
+  const order = orders.find(
+    o => Number(o.id) === Number(orderId)
+  );
+
+  if (!order) {
+    toast.error('Không tìm thấy đơn hàng.');
+    return;
+  }
+
+  if (order.status !== 'CONFIRMED') {
+    toast.warning('Chỉ được nhập seri cho đơn đã xác nhận.');
+    return;
+  }
+
+  // Lấy sản phẩm cần nhập seri
+  const itemsNeedSerial = (order.items || []).filter(item =>
+    item.trackSerial && !item.serialNo
+  );
+
+  if (itemsNeedSerial.length === 0) {
+    toast.warning('Không còn sản phẩm nào cần nhập seri.');
+    return;
+  }
+
+  // Mở modal nhập seri bằng tay
   const modal = openModal({
-    title: `Gán Số Seri Xuất Kho Cho Đơn #DH${orderId} (FR-07.5)`,
+    title: `Gán Số Seri - ${esc(order.orderCode || `DH${orderId}`)}`,
+
     bodyHtml: `
       <div class="space-y-4 text-xs">
+
         <p class="text-slate-600 leading-relaxed">
-          Nhập mã số seri dán trên vỏ hộp hoặc thân máy xuất xưởng. Khi lưu, hệ thống sẽ tự động kích hoạt bảo hành điện tử chính hãng 24 tháng cho khách hàng.
+          Nhập số seri thực tế của từng sản phẩm.
+          Mỗi sản phẩm cần một số seri riêng.
         </p>
 
-        <div class="space-y-1.5">
-          <label class="block font-bold text-slate-800">Số Seri Máy (Serial No) <span class="text-[#DC2626]">*</span>:</label>
-          <input
-            type="text"
-            id="input-serial-no"
-            value="SN-PHAHANG-${Date.now().toString().slice(-6)}"
-            placeholder="Ví dụ: SN-SNY-2026-999"
-            class="w-full h-10 px-3 border border-slate-200 rounded-xl font-mono font-bold text-xs uppercase focus:border-[#DC2626] outline-hidden"
-            required
-          />
-        </div>
+        ${itemsNeedSerial.map((item, index) => `
+          <div class="p-3 border border-slate-200 rounded-xl space-y-2">
+
+            <p class="font-bold text-slate-900">
+              ${esc(item.productName || 'Sản phẩm')}
+            </p>
+
+            <p class="text-slate-500 text-[11px]">
+              Mã chi tiết đơn hàng: ${item.orderItemId}
+            </p>
+
+            <label class="block font-bold text-slate-700">
+              Số seri sản phẩm ${index + 1}
+            </label>
+
+            <input
+              type="text"
+              class="manual-serial-input w-full h-10 px-3 border border-slate-200 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-200"
+              data-order-item-id="${item.orderItemId}"
+              placeholder="Nhập số seri..."
+              maxlength="20"
+              autocomplete="off"
+            />
+
+          </div>
+        `).join('')}
+
       </div>
     `,
+
     footerHtml: `
-      <button type="button" id="btn-save-serial" class="px-5 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
-        Lưu Số Seri & Kích Hoạt Bảo Hành
+      <button
+        type="button"
+        id="btn-save-serial"
+        class="px-5 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs cursor-pointer"
+      >
+        Lưu Seri
       </button>
     `,
-    maxWidth: '460px'
+
+    maxWidth: '520px'
   });
 
   const saveBtn = modal.element.querySelector('#btn-save-serial');
-  if (saveBtn) {
-    saveBtn.onclick = async () => {
-      const serial = modal.element.querySelector('#input-serial-no')?.value?.trim();
-      if (!serial) {
-        toast.warning('Vui lòng nhập số seri thiết bị!');
-        return;
+
+  if (!saveBtn) return;
+
+  saveBtn.onclick = async () => {
+
+    const inputs = [
+      ...modal.element.querySelectorAll('.manual-serial-input')
+    ];
+
+    const assignments = inputs.map(input => ({
+      orderItemId: Number(input.dataset.orderItemId),
+      serialNo: input.value.trim()
+    }));
+
+    // Kiểm tra đủ số ô nhập
+    if (assignments.length !== itemsNeedSerial.length) {
+      toast.warning('Không tìm thấy đầy đủ ô nhập seri.');
+      return;
+    }
+
+    // Kiểm tra không để trống
+    if (assignments.some(item =>
+      !item.orderItemId || !item.serialNo
+    )) {
+      toast.warning('Vui lòng nhập seri cho tất cả sản phẩm.');
+      return;
+    }
+
+    // Kiểm tra định dạng
+    if (assignments.some(item =>
+      !/^[a-zA-Z0-9]{6,20}$/.test(item.serialNo)
+    )) {
+      toast.warning(
+        'Seri phải có từ 6 đến 20 ký tự chữ hoặc số.'
+      );
+      return;
+    }
+
+    // Kiểm tra trùng seri trong cùng đơn
+    const serialNumbers = assignments.map(item =>
+      item.serialNo.toUpperCase()
+    );
+
+    if (new Set(serialNumbers).size !== serialNumbers.length) {
+      toast.warning('Không được nhập trùng số seri.');
+      return;
+    }
+
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Đang lưu...';
+
+    let successCount = 0;
+
+    try {
+      for (const item of assignments) {
+        await apiClient.assignSerialManually(
+          item.orderItemId,
+          item.serialNo
+        );
+
+        successCount++;
       }
-      await mockService.assignSerialNumber(orderId, serial);
-      toast.success(`Đã gán số seri ${serial} và kích hoạt bảo hành điện tử cho đơn #DH${orderId}!`);
+
+      toast.success('Gán số seri thành công.');
+
       modal.close();
-      loadOrders();
-    };
-  }
+
+      await loadOrders();
+
+    } catch (error) {
+      console.error('Lỗi gán seri:', error);
+
+      if (successCount > 0) {
+        toast.error(
+          `Đã gán ${successCount}/${assignments.length} sản phẩm. Hãy kiểm tra lại đơn hàng.`
+        );
+
+        await loadOrders();
+      } else {
+        toast.error(
+          error.message || 'Không thể gán số seri.'
+        );
+      }
+
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Lưu Seri';
+    }
+  };
 }
 
 initAdminOrdersPage();
