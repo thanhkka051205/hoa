@@ -1,6 +1,6 @@
 /**
-- Script Quản Lý Voucher Khuyến Mãi (admin/coupons.html)
-- Tái tạo 100% diện mạo và class Tailwind từ CouponListView.vue (commit 1a9e3c2)
+ * Script Quản Lý Voucher Khuyến Mãi (admin/coupons.html)
+ * Tái tạo 100% diện mạo và class Tailwind từ CouponListView.vue (commit 1a9e3c2)
  */
 import { mountAdminLayout } from "../components/adminLayout.js";
 import { apiClient } from "../services/apiClient.js";
@@ -29,6 +29,68 @@ function formatDiscountLabel(c) {
     return `${val}%`;
   }
   return formatVND(val);
+}
+
+// Helper lấy Base URL và Token nếu apiClient chưa khai báo sẵn updateCoupon / deleteCoupon
+function getAuthHeaders() {
+  const token =
+    localStorage.getItem("token") ||
+    localStorage.getItem("accessToken") ||
+    localStorage.getItem("jwt");
+  const headers = { "Content-Type": "application/json" };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function getApiBaseUrl() {
+  return (
+    apiClient?.baseUrl ||
+    apiClient?.BASE_URL ||
+    import.meta?.env?.VITE_API_BASE_URL ||
+    "https://hoa-backend-xzak.onrender.com"
+  ).replace(/\/$/, "");
+}
+
+async function callUpdateCouponApi(code, payload) {
+  if (typeof apiClient.updateCoupon === "function") {
+    return await apiClient.updateCoupon(code, payload);
+  }
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/coupons/${encodeURIComponent(code)}`,
+    {
+      method: "PUT",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload),
+    },
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.message || `Lỗi cập nhật voucher (${res.status})`);
+  }
+  return await res.json().catch(() => null);
+}
+
+async function callDeleteCouponApi(code) {
+  if (typeof apiClient.deleteCoupon === "function") {
+    return await apiClient.deleteCoupon(code);
+  }
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/coupons/${encodeURIComponent(code)}`,
+    {
+      method: "DELETE",
+      headers: getAuthHeaders(),
+    },
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(
+      errBody.message ||
+        "Không thể xóa voucher (mã có thể đã được sử dụng trong đơn hàng — hãy dùng nút Khóa).",
+    );
+  }
+  return true;
 }
 
 export async function initAdminCouponsPage() {
@@ -94,18 +156,26 @@ function renderCouponsTable() {
               <th class="p-3.5 text-center">Giới Hạn Lượt</th>
               <th class="p-3.5 text-center">Hạn Sử Dụng</th>
               <th class="p-3.5 text-center">Trạng Thái</th>
+              <th class="p-3.5 text-right">Thao Tác</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${coupons
-              .map((c) => {
-                const minOrder = c.minOrderAmount ?? c.minOrderValue ?? 0;
-                const limit = c.usageLimit ?? c.maxUsage ?? 100;
-                const expiry = c.endDate ?? c.expiryDate ?? null;
-                const active = c.isActive ?? Boolean(c.status);
+            ${
+              coupons.length === 0
+                ? `<tr>
+                    <td colspan="7" class="p-8 text-center text-slate-400">
+                      Chưa có mã khuyến mãi nào trong hệ thống.
+                    </td>
+                  </tr>`
+                : coupons
+                    .map((c) => {
+                      const minOrder = c.minOrderAmount ?? c.minOrderValue ?? 0;
+                      const limit = c.usageLimit ?? c.maxUsage ?? 100;
+                      const expiry = c.endDate ?? c.expiryDate ?? null;
+                      const active = c.isActive ?? Boolean(c.status);
 
-                return `
-              <tr class="hover:bg-slate-50/60 transition-colors">
+                      return `
+              <tr class="hover:bg-slate-50/60 transition-colors ${!active ? "opacity-75 bg-slate-50/40" : ""}">
                 <td class="p-3.5">
                   <span class="px-2.5 py-1 rounded-lg bg-red-50 text-[#DC2626] font-mono font-black border border-red-200 text-xs">
                     ${esc(c.code)}
@@ -124,14 +194,48 @@ function renderCouponsTable() {
                   ${expiry ? formatDate(expiry) : "—"}
                 </td>
                 <td class="p-3.5 text-center">
-                  <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${active ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-slate-100 text-slate-500"}">
-                    ${active ? "ĐANG KÍCH HOẠT" : "HẾT HẠN"}
+                  <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                    active
+                      ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                      : "bg-slate-200 text-slate-600 border border-slate-300"
+                  }">
+                    ${active ? "ĐANG KÍCH HOẠT" : "ĐÃ KHÓA"}
                   </span>
+                </td>
+                <td class="p-3.5 text-right">
+                  <div class="inline-flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      data-action="toggle-coupon"
+                      data-code="${esc(c.code)}"
+                      title="${active ? "Khóa mã khuyến mãi này" : "Mở khóa mã khuyến mãi này"}"
+                      class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
+                        active
+                          ? "bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200"
+                          : "bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200"
+                      }"
+                    >
+                      <i data-lucide="${active ? "lock" : "unlock"}" class="w-3.5 h-3.5"></i>
+                      <span>${active ? "Khóa" : "Mở"}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      data-action="delete-coupon"
+                      data-code="${esc(c.code)}"
+                      title="Xóa vĩnh viễn mã khuyến mãi"
+                      class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-[#DC2626] border border-red-200 font-bold text-[11px] transition-colors cursor-pointer"
+                    >
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      <span>Xóa</span>
+                    </button>
+                  </div>
                 </td>
               </tr>
             `;
-              })
-              .join("")}
+                    })
+                    .join("")
+            }
           </tbody>
         </table>
       </div>
@@ -143,6 +247,7 @@ function renderCouponsTable() {
 }
 
 function bindCouponEvents() {
+  // 1. Sự kiện Tạo Voucher Mới
   document.getElementById("btn-add-coupon")?.addEventListener("click", () => {
     const modal = openModal({
       title: "Tạo Mã Giảm Giá Voucher Mới",
@@ -242,6 +347,78 @@ function bindCouponEvents() {
         saveBtn.disabled = false;
       }
     };
+  });
+
+  // 2. Sự kiện Khóa / Mở khóa Voucher (PUT /api/coupons/{code})
+  document.querySelectorAll('[data-action="toggle-coupon"]').forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.getAttribute("data-code");
+      const coupon = coupons.find((item) => item.code === code);
+      if (!coupon) return;
+
+      const currentActive = coupon.isActive ?? Boolean(coupon.status);
+      const nextStatus = !currentActive;
+
+      const payload = {
+        code: coupon.code,
+        discountType: coupon.discountType || "AMOUNT",
+        discountValue: Number(
+          coupon.discountValue ?? coupon.discountAmount ?? 0,
+        ),
+        minOrderAmount: Number(
+          coupon.minOrderAmount ?? coupon.minOrderValue ?? 0,
+        ),
+        usageLimit: Number(coupon.usageLimit ?? coupon.maxUsage ?? 100),
+        startDate: coupon.startDate || new Date().toISOString().slice(0, 19),
+        endDate: coupon.endDate || coupon.expiryDate || "2026-12-31T23:59:59",
+        status: nextStatus,
+        isActive: nextStatus,
+      };
+
+      btn.disabled = true;
+      try {
+        await callUpdateCouponApi(code, payload);
+        toast.success(
+          nextStatus
+            ? `Đã mở khóa voucher ${code}!`
+            : `Đã khóa voucher ${code} thành công!`,
+        );
+        await loadCoupons();
+      } catch (err) {
+        toast.error(
+          err?.message || `Không thể cập nhật trạng thái mã ${code}.`,
+        );
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+
+  // 3. Sự kiện Xóa Voucher (DELETE /api/coupons/{code})
+  document.querySelectorAll('[data-action="delete-coupon"]').forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.getAttribute("data-code");
+      if (!code) return;
+
+      const confirmed = window.confirm(
+        `Bạn có chắc chắn muốn xóa vĩnh viễn mã khuyến mãi "${code}" không?`,
+      );
+      if (!confirmed) return;
+
+      btn.disabled = true;
+      try {
+        await callDeleteCouponApi(code);
+        toast.success(`Đã xóa mã khuyến mãi ${code}!`);
+        await loadCoupons();
+      } catch (err) {
+        toast.error(
+          err?.message ||
+            `Không thể xóa mã ${code}. Nếu mã đã từng áp dụng cho đơn hàng, vui lòng bấm "Khóa" thay vì xóa.`,
+        );
+      } finally {
+        btn.disabled = false;
+      }
+    });
   });
 }
 
