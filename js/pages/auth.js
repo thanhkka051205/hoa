@@ -3,21 +3,26 @@
  * Tuân thủ UI-05 (Bắt buộc dấu *, lỗi tiếng Việt nội dòng ngay dưới ô nhập)
  * Xử lý chính xác async/await và lưu trữ tài khoản vào LocalStorage
  */
-import { mountHeader } from '../components/header.js';
-import { mountFooter } from '../components/footer.js';
-import { authStore } from '../stores/authStore.js';
-import { toast } from '../components/toast.js';
-import { showFieldError, clearFieldError, validateEmail, validatePhone } from '../core/validate.js';
-import { esc } from '../core/dom.js';
+import { mountHeader } from "../components/header.js";
+import { mountFooter } from "../components/footer.js";
+import { authStore } from "../stores/authStore.js";
+import { toast } from "../components/toast.js";
+import {
+  showFieldError,
+  clearFieldError,
+  validateEmail,
+  validatePhone,
+} from "../core/validate.js";
+import { esc } from "../core/dom.js";
 
 export function initAuthPage() {
   mountHeader();
   mountFooter();
 
-  const container = document.getElementById('auth-container');
+  const container = document.getElementById("auth-container");
   if (!container) return;
 
-  const isRegister = window.location.pathname.includes('register');
+  const isRegister = window.location.pathname.includes("register");
 
   if (!isRegister) {
     // FORM ĐĂNG NHẬP
@@ -42,7 +47,6 @@ export function initAuthPage() {
               <input
                 type="email"
                 id="login-email"
-                value="khachhang@gmail.com"
                 placeholder="email@example.com"
                 class="w-full h-10 pl-9 pr-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
                 required
@@ -57,7 +61,6 @@ export function initAuthPage() {
               <input
                 type="password"
                 id="login-password"
-                value="123456"
                 placeholder="Nhập mật khẩu..."
                 class="w-full h-10 pl-9 pr-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono"
                 required
@@ -94,13 +97,13 @@ export function initAuthPage() {
       </div>
     `;
 
-    const form = document.getElementById('login-form');
-    const emailInput = document.getElementById('login-email');
-    const passInput = document.getElementById('login-password');
-    const submitBtn = document.getElementById('btn-login-submit');
+    const form = document.getElementById("login-form");
+    const emailInput = document.getElementById("login-email");
+    const passInput = document.getElementById("login-password");
+    const submitBtn = document.getElementById("btn-login-submit");
 
-    [emailInput, passInput].forEach(inp => {
-      inp?.addEventListener('input', () => clearFieldError(inp));
+    [emailInput, passInput].forEach((inp) => {
+      inp?.addEventListener("input", () => clearFieldError(inp));
     });
 
     if (form) {
@@ -114,15 +117,18 @@ export function initAuthPage() {
 
         let hasError = false;
         if (!email) {
-          showFieldError(emailInput, 'Vui lòng nhập địa chỉ email.');
+          showFieldError(emailInput, "Vui lòng nhập địa chỉ email.");
           hasError = true;
         } else if (!validateEmail(email)) {
-          showFieldError(emailInput, 'Địa chỉ email không đúng định dạng (VD: example@gmail.com).');
+          showFieldError(
+            emailInput,
+            "Địa chỉ email không đúng định dạng (VD: example@gmail.com).",
+          );
           hasError = true;
         }
 
         if (!password) {
-          showFieldError(passInput, 'Vui lòng nhập mật khẩu.');
+          showFieldError(passInput, "Vui lòng nhập mật khẩu.");
           hasError = true;
         }
 
@@ -138,7 +144,7 @@ export function initAuthPage() {
           const user = await authStore.loginClient(email, password);
           toast.success(`Chào mừng ${user.fullName} đã quay trở lại!`);
           setTimeout(() => {
-            window.location.href = '/index.html';
+            window.location.href = "/index.html";
           }, 350);
         } catch (err) {
           submitBtn.disabled = false;
@@ -147,8 +153,11 @@ export function initAuthPage() {
             <span>Đăng Nhập Ngay</span>
           `;
           window.lucide?.createIcons();
-          showFieldError(passInput, err.message || 'Email hoặc mật khẩu không chính xác.');
-          toast.error(err.message || 'Đăng nhập không thành công.');
+          showFieldError(
+            passInput,
+            err.message || "Email hoặc mật khẩu không chính xác.",
+          );
+          toast.error(err.message || "Đăng nhập không thành công.");
         }
       };
     }
@@ -243,25 +252,29 @@ export function initAuthPage() {
       </div>
     `;
 
-    const form = document.getElementById('register-form');
-    const nameInput = document.getElementById('reg-name');
-    const emailInput = document.getElementById('reg-email');
-    const phoneInput = document.getElementById('reg-phone');
-    const passInput = document.getElementById('reg-password');
-    const consentInput = document.getElementById('reg-consent');
-    const consentErr = document.getElementById('consent-error');
-    const submitBtn = document.getElementById('btn-register-submit');
+    const form = document.getElementById("register-form");
+    const nameInput = document.getElementById("reg-name");
+    const emailInput = document.getElementById("reg-email");
+    const phoneInput = document.getElementById("reg-phone");
+    const passInput = document.getElementById("reg-password");
+    const consentInput = document.getElementById("reg-consent");
+    const consentErr = document.getElementById("consent-error");
+    const submitBtn = document.getElementById("btn-register-submit");
 
-    [nameInput, emailInput, phoneInput, passInput].forEach(inp => {
-      inp?.addEventListener('input', () => clearFieldError(inp));
+    [nameInput, emailInput, phoneInput, passInput].forEach((inp) => {
+      inp?.addEventListener("input", () => clearFieldError(inp));
     });
-    consentInput?.addEventListener('change', () => consentErr?.classList.add('hidden'));
+    consentInput?.addEventListener("change", () =>
+      consentErr?.classList.add("hidden"),
+    );
 
     if (form) {
       form.onsubmit = async (e) => {
         e.preventDefault();
-        [nameInput, emailInput, phoneInput, passInput].forEach(inp => clearFieldError(inp));
-        consentErr?.classList.add('hidden');
+        [nameInput, emailInput, phoneInput, passInput].forEach((inp) =>
+          clearFieldError(inp),
+        );
+        consentErr?.classList.add("hidden");
 
         const name = nameInput?.value?.trim();
         const email = emailInput?.value?.trim();
@@ -272,36 +285,42 @@ export function initAuthPage() {
         let hasError = false;
 
         if (!name) {
-          showFieldError(nameInput, 'Vui lòng nhập họ và tên của bạn.');
+          showFieldError(nameInput, "Vui lòng nhập họ và tên của bạn.");
           hasError = true;
         }
 
         if (!email) {
-          showFieldError(emailInput, 'Vui lòng nhập địa chỉ email.');
+          showFieldError(emailInput, "Vui lòng nhập địa chỉ email.");
           hasError = true;
         } else if (!validateEmail(email)) {
-          showFieldError(emailInput, 'Địa chỉ email không đúng định dạng.');
+          showFieldError(emailInput, "Địa chỉ email không đúng định dạng.");
           hasError = true;
         }
 
         if (!phone) {
-          showFieldError(phoneInput, 'Vui lòng nhập số điện thoại.');
+          showFieldError(phoneInput, "Vui lòng nhập số điện thoại.");
           hasError = true;
         } else if (!validatePhone(phone)) {
-          showFieldError(phoneInput, 'Số điện thoại không hợp lệ (cần đúng 10 số, đầu số VN).');
+          showFieldError(
+            phoneInput,
+            "Số điện thoại không hợp lệ (cần đúng 10 số, đầu số VN).",
+          );
           hasError = true;
         }
 
         if (!password) {
-          showFieldError(passInput, 'Vui lòng đặt mật khẩu.');
+          showFieldError(passInput, "Vui lòng đặt mật khẩu.");
           hasError = true;
         } else if (password.length < 8) {
-          showFieldError(passInput, 'Mật khẩu bắt buộc phải có tối thiểu 8 ký tự (FR-01.4).');
+          showFieldError(
+            passInput,
+            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự (FR-01.4).",
+          );
           hasError = true;
         }
 
         if (!consent) {
-          consentErr?.classList.remove('hidden');
+          consentErr?.classList.remove("hidden");
           hasError = true;
         }
 
@@ -319,11 +338,11 @@ export function initAuthPage() {
             email,
             phone,
             password,
-            agreedPrivacyPolicy: consent
+            agreedPrivacyPolicy: consent,
           });
           toast.success(`Đăng ký thành công! Chào mừng ${user.fullName}`);
           setTimeout(() => {
-            window.location.href = '/index.html';
+            window.location.href = "/index.html";
           }, 400);
         } catch (err) {
           submitBtn.disabled = false;
@@ -333,16 +352,23 @@ export function initAuthPage() {
           `;
           window.lucide?.createIcons();
 
-          const msg = err?.message || 'Đăng ký thất bại. Vui lòng thử lại!';
+          const msg = err?.message || "Đăng ký thất bại. Vui lòng thử lại!";
           const lowerMsg = msg.toLowerCase();
 
-          if (lowerMsg.includes('email')) {
+          if (lowerMsg.includes("email")) {
             showFieldError(emailInput, msg);
             toast.error(msg);
-          } else if (lowerMsg.includes('điện thoại') || lowerMsg.includes('phone') || lowerMsg.includes('sđt')) {
+          } else if (
+            lowerMsg.includes("điện thoại") ||
+            lowerMsg.includes("phone") ||
+            lowerMsg.includes("sđt")
+          ) {
             showFieldError(phoneInput, msg);
             toast.error(msg);
-          } else if (lowerMsg.includes('mật khẩu') || lowerMsg.includes('password')) {
+          } else if (
+            lowerMsg.includes("mật khẩu") ||
+            lowerMsg.includes("password")
+          ) {
             showFieldError(passInput, msg);
             toast.error(msg);
           } else {
