@@ -77,7 +77,7 @@ export const authStore = {
           fullName: userData.fullName,
           email: userData.email,
           password: userData.password,
-          receiverPhone: userData.phone,
+          phone: userData.phone,
         });
         const user = {
           ...beUser,

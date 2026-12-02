@@ -146,10 +146,10 @@ export const apiClient = {
     };
   },
 
-  async register({ fullName, email, password, receiverPhone }) {
+  async register({ fullName, email, password, phone }) {
     const res = await request("/auth/register", {
       method: "POST",
-      body: { fullName, email, password, receiverPhone },
+      body: { fullName, email, password, phone },
       requireAuth: false,
     });
     return toUser(res);
