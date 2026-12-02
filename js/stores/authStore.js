@@ -1,17 +1,17 @@
 /**
  * Quản lý phiên đăng nhập Khách Hàng và Quản Trị Viên (DEC-001, UI-09)
  */
-import { createStore } from '../core/store.js';
-import { mockService } from '../services/mockService.js';
-import { API_CONFIG } from '../config/apiConfig.js';
-import { apiClient } from '../services/apiClient.js';
-import { cartStore } from './cartStore.js';
+import { createStore } from "../core/store.js";
+import { mockService } from "../services/mockService.js";
+import { API_CONFIG } from "../config/apiConfig.js";
+import { apiClient } from "../services/apiClient.js";
+import { cartStore } from "./cartStore.js";
 
-const clientAuthStore = createStore('phh_client_session', { user: null });
-const adminAuthStore = createStore('phh_admin_session', { user: null });
+const clientAuthStore = createStore("phh_client_session", { user: null });
+const adminAuthStore = createStore("phh_admin_session", { user: null });
 
 function shouldUseAuthApi() {
-  return Boolean(API_CONFIG.USE_API && API_CONFIG.DOMAINS?.auth !== 'local');
+  return Boolean(API_CONFIG.USE_API && API_CONFIG.DOMAINS?.auth !== "local");
 }
 
 function shouldFallbackToMock(err) {
@@ -25,19 +25,25 @@ export const authStore = {
   },
   async loginClient(email, password) {
     if (!email || !password) {
-      throw new Error('Vui lòng nhập đầy đủ email và mật khẩu.');
+      throw new Error("Vui lòng nhập đầy đủ email và mật khẩu.");
     }
 
     if (shouldUseAuthApi()) {
       try {
-        const { user } = await apiClient.login(email.trim(), password, 'client');
+        const { user } = await apiClient.login(
+          email.trim(),
+          password,
+          "client",
+        );
         if (!user) {
-          apiClient.logout('client');
-          throw new Error('Không nhận được thông tin tài khoản từ máy chủ.');
+          apiClient.logout("client");
+          throw new Error("Không nhận được thông tin tài khoản từ máy chủ.");
         }
         if (!user.isActive) {
-          apiClient.logout('client');
-          throw new Error('Tài khoản đã bị tạm khóa. Vui lòng liên hệ hotline.');
+          apiClient.logout("client");
+          throw new Error(
+            "Tài khoản đã bị tạm khóa. Vui lòng liên hệ hotline.",
+          );
         }
         clientAuthStore.set({ user });
         return user;
@@ -49,15 +55,17 @@ export const authStore = {
     }
 
     const users = await mockService.getUsers();
-    const user = users.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
+    const user = users.find(
+      (u) => u.email.toLowerCase() === email.trim().toLowerCase(),
+    );
     if (!user) {
-      throw new Error('Email hoặc mật khẩu không chính xác.');
+      throw new Error("Email hoặc mật khẩu không chính xác.");
     }
     if (user.password && user.password !== password) {
-      throw new Error('Email hoặc mật khẩu không chính xác.');
+      throw new Error("Email hoặc mật khẩu không chính xác.");
     }
     if (!user.isActive) {
-      throw new Error('Tài khoản đã bị tạm khóa. Vui lòng liên hệ hotline.');
+      throw new Error("Tài khoản đã bị tạm khóa. Vui lòng liên hệ hotline.");
     }
     clientAuthStore.set({ user });
     return user;
@@ -68,12 +76,13 @@ export const authStore = {
         const beUser = await apiClient.register({
           fullName: userData.fullName,
           email: userData.email,
-          password: userData.password
+          password: userData.password,
+          receiverPhone: userData.phone,
         });
         const user = {
           ...beUser,
-          phone: userData.phone || beUser?.phone || '',
-          agreedPrivacyPolicy: !!userData.agreedPrivacyPolicy
+          phone: userData.phone || beUser?.phone || "",
+          agreedPrivacyPolicy: !!userData.agreedPrivacyPolicy,
         };
         clientAuthStore.set({ user });
         return user;
@@ -89,10 +98,10 @@ export const authStore = {
     return user;
   },
   logoutClient() {
-  apiClient.logout('client');
-  cartStore.reset();
-  clientAuthStore.set({ user: null });
-},
+    apiClient.logout("client");
+    cartStore.reset();
+    clientAuthStore.set({ user: null });
+  },
   subscribeClient(fn) {
     return clientAuthStore.subscribe(fn);
   },
@@ -103,23 +112,23 @@ export const authStore = {
   },
   async loginAdmin(email, password) {
     if (!email || !password) {
-      throw new Error('Vui lòng nhập đầy đủ email và mật khẩu.');
+      throw new Error("Vui lòng nhập đầy đủ email và mật khẩu.");
     }
 
     if (shouldUseAuthApi()) {
       try {
-        const { user } = await apiClient.login(email.trim(), password, 'admin');
+        const { user } = await apiClient.login(email.trim(), password, "admin");
         if (!user) {
-          apiClient.logout('admin');
-          throw new Error('Không nhận được thông tin tài khoản từ máy chủ.');
+          apiClient.logout("admin");
+          throw new Error("Không nhận được thông tin tài khoản từ máy chủ.");
         }
-        if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
-          apiClient.logout('admin');
-          throw new Error('Bạn không có quyền truy cập cổng Quản trị.');
+        if (user.role !== "ADMIN" && user.role !== "STAFF") {
+          apiClient.logout("admin");
+          throw new Error("Bạn không có quyền truy cập cổng Quản trị.");
         }
         if (!user.isActive) {
-          apiClient.logout('admin');
-          throw new Error('Tài khoản quản trị đang bị khóa.');
+          apiClient.logout("admin");
+          throw new Error("Tài khoản quản trị đang bị khóa.");
         }
         adminAuthStore.set({ user });
         return user;
@@ -131,27 +140,29 @@ export const authStore = {
     }
 
     const users = await mockService.getUsers();
-    const user = users.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
+    const user = users.find(
+      (u) => u.email.toLowerCase() === email.trim().toLowerCase(),
+    );
     if (!user) {
-      throw new Error('Tài khoản quản trị không tồn tại.');
+      throw new Error("Tài khoản quản trị không tồn tại.");
     }
-    if (user.role !== 'ADMIN' && user.role !== 'STAFF') {
-      throw new Error('Bạn không có quyền truy cập cổng Quản trị.');
+    if (user.role !== "ADMIN" && user.role !== "STAFF") {
+      throw new Error("Bạn không có quyền truy cập cổng Quản trị.");
     }
     if (user.password && user.password !== password) {
-      throw new Error('Email hoặc mật khẩu quản trị không chính xác.');
+      throw new Error("Email hoặc mật khẩu quản trị không chính xác.");
     }
     if (!user.isActive) {
-      throw new Error('Tài khoản quản trị đang bị khóa.');
+      throw new Error("Tài khoản quản trị đang bị khóa.");
     }
     adminAuthStore.set({ user });
     return user;
   },
   logoutAdmin() {
-    apiClient.logout('admin');
+    apiClient.logout("admin");
     adminAuthStore.set({ user: null });
   },
   subscribeAdmin(fn) {
     return adminAuthStore.subscribe(fn);
-  }
+  },
 };
