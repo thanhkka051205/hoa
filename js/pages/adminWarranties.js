@@ -2,18 +2,18 @@
  * Script Sổ Cái Bảo Hành (admin/warranties.html)
  * Tái tạo 100% diện mạo và class Tailwind từ WarrantyListView.vue (commit 1a9e3c2)
  */
-import { mountAdminLayout } from '../components/adminLayout.js';
-import { apiClient } from '../services/apiClient.js';
-import { mockService } from '../services/mockService.js';
-import { toWarranty } from '../services/adapters.js';
-import { formatDate } from '../core/format.js';
-import { esc } from '../core/dom.js';
+import { mountAdminLayout } from "../components/adminLayout.js";
+import { apiClient } from "../services/apiClient.js";
+import { mockService } from "../services/mockService.js";
+import { toWarranty } from "../services/adapters.js";
+import { formatDate } from "../core/format.js";
+import { esc } from "../core/dom.js";
 
 let warranties = [];
-let searchQuery = '';
+let searchQuery = "";
 
 export async function initAdminWarrantiesPage() {
-  const allowed = mountAdminLayout('warranties');
+  const allowed = mountAdminLayout("warranties");
   if (!allowed) return;
 
   await loadWarranties();
@@ -24,7 +24,7 @@ async function loadWarranties() {
     const res = await apiClient.getWarranties({ current: 1, pageSize: 100 });
     const list = Array.isArray(res)
       ? res
-      : (res?.result || res?.content || res?.items || []);
+      : res?.data || res?.result || res?.content || res?.items || [];
     warranties = list.map(toWarranty).filter(Boolean);
   } catch (err) {
     // Chỉ fallback mock nếu lỗi mạng và cấu hình cho phép; nếu 401/403 thì báo rõ
@@ -33,23 +33,23 @@ async function loadWarranties() {
       warranties = (fallback || []).map(toWarranty).filter(Boolean);
     } else {
       warranties = [];
-      console.error('Lỗi tải danh sách bảo hành:', err);
+      console.error("Lỗi tải danh sách bảo hành:", err);
     }
   }
   renderWarrantiesTable();
 }
 
 function renderWarrantiesTable() {
-  const content = document.getElementById('warranties-content');
+  const content = document.getElementById("warranties-content");
   if (!content) return;
 
-  const filtered = warranties.filter(w => {
+  const filtered = warranties.filter((w) => {
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
-    const s = (w.serialNumber || '').toLowerCase();
-    const c = (w.customerName || '').toLowerCase();
-    const p = (w.productName || '').toLowerCase();
-    const phone = (w.customerPhone || '');
+    const s = (w.serialNumber || "").toLowerCase();
+    const c = (w.customerName || "").toLowerCase();
+    const p = (w.productName || "").toLowerCase();
+    const phone = w.customerPhone || "";
     return s.includes(q) || c.includes(q) || p.includes(q) || phone.includes(q);
   });
 
@@ -100,7 +100,9 @@ function renderWarrantiesTable() {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${filtered.map(w => `
+            ${filtered
+              .map(
+                (w) => `
               <tr class="hover:bg-slate-50/60 transition-colors">
                 <td class="p-3.5 font-mono font-bold text-slate-900">
                   <div class="flex items-center gap-1.5">
@@ -124,18 +126,20 @@ function renderWarrantiesTable() {
                 </td>
                 <td class="p-3.5 text-center">
                   <span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    ${esc(w.statusText || 'Bảo Hành Chính Hãng')}
+                    ${esc(w.statusText || "Bảo Hành Chính Hãng")}
                   </span>
                 </td>
               </tr>
-            `).join('')}
+            `,
+              )
+              .join("")}
           </tbody>
         </table>
       </div>
     </div>
   `;
 
-  const input = document.getElementById('warranty-filter-input');
+  const input = document.getElementById("warranty-filter-input");
   if (input) {
     input.oninput = () => {
       searchQuery = input.value.trim();
