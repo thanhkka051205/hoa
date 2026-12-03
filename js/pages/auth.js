@@ -85,13 +85,6 @@ export function initAuthPage() {
             Đăng ký tài khoản mới →
           </a>
         </div>
-
-        <!-- Mẹo tài khoản thử nghiệm -->
-        <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 text-[11px] text-slate-600 space-y-1 font-medium">
-          <div class="pt-1 border-t border-slate-200 text-[10px] text-slate-400">
-            Nếu bạn là Quản trị viên hoặc Nhân viên Showroom: <a href="/admin/login.html" class="text-[#DC2626] font-bold hover:underline">Vào Cổng Admin riêng</a>
-          </div>
-        </div>
       </div>
     `;
 
@@ -210,7 +203,7 @@ export function initAuthPage() {
           </div>
 
           <div class="space-y-1">
-            <label class="block font-bold text-slate-700">Mật khẩu (Tối thiểu 8 ký tự - FR-01.4) <span class="text-[#DC2626]">*</span>:</label>
+            <label class="block font-bold text-slate-700">Mật khẩu: <span class="text-[#DC2626]">*</span>:</label>
             <input
               type="password"
               id="reg-password"
@@ -312,7 +305,7 @@ export function initAuthPage() {
         } else if (password.length < 8) {
           showFieldError(
             passInput,
-            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự (FR-01.4).",
+            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự",
           );
           hasError = true;
         }

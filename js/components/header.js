@@ -2,20 +2,25 @@
  * Header 2 tầng tiện ích chuẩn CellphoneS (UI-01, REQ-002)
  * Tái tạo 100% diện mạo và class Tailwind từ commit 1a9e3c2
  */
-import { esc, $ } from '../core/dom.js';
-import { formatVND } from '../core/format.js';
-import { cartStore } from '../stores/cartStore.js';
-import { authStore } from '../stores/authStore.js';
-import { searchSuggestions } from '../services/productSearch.js';
+import { esc, $ } from "../core/dom.js";
+import { formatVND } from "../core/format.js";
+import { cartStore } from "../stores/cartStore.js";
+import { authStore } from "../stores/authStore.js";
+import { searchSuggestions } from "../services/productSearch.js";
 
-export function mountHeader(root = (typeof document !== 'undefined' ? document.getElementById('app-header') : null)) {
+export function mountHeader(
+  root = typeof document !== "undefined"
+    ? document.getElementById("app-header")
+    : null,
+) {
   if (!root) return;
 
   const render = () => {
     const user = authStore.getClientUser();
     const admin = authStore.getAdminUser();
     const cartCount = cartStore.count();
-    const isStaffOrAdmin = admin && (admin.role === 'ADMIN' || admin.role === 'STAFF');
+    const isStaffOrAdmin =
+      admin && (admin.role === "ADMIN" || admin.role === "STAFF");
 
     root.innerHTML = `
       <header class="sticky top-0 z-40 w-full bg-white shadow-xs border-b border-slate-200 select-none">
@@ -47,14 +52,16 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                 <i data-lucide="package-check" class="w-3.5 h-3.5 text-slate-400"></i>
                 <span>Tra cứu đơn hàng</span>
               </a>
-              ${isStaffOrAdmin ? `
+              ${
+                isStaffOrAdmin
+                  ? `
                 <a href="/admin/index.html" class="text-emerald-400 font-bold hover:text-white transition-colors flex items-center gap-1">
                   <i data-lucide="layout-dashboard" class="w-3.5 h-3.5 text-emerald-400"></i>
-                  <span>Cổng quản trị</span>
                 </a>
-              ` : ''}
+              `
+                  : ""
+              }
               <a href="/admin/login.html" class="hover:text-white text-slate-400 transition-colors">
-                Nhân viên
               </a>
             </div>
           </div>
@@ -231,7 +238,7 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                   <i data-lucide="shopping-bag" class="w-4 h-4 text-[#DC2626]"></i>
                   <span
                     id="cart-badge"
-                    class="${cartCount > 0 ? '' : 'hidden '}absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center font-mono shadow-xs"
+                    class="${cartCount > 0 ? "" : "hidden "}absolute -top-2 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-[#DC2626] text-white text-[10px] font-bold flex items-center justify-center font-mono shadow-xs"
                   >
                     ${cartCount}
                   </span>
@@ -241,7 +248,9 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
 
               <!-- Đăng nhập hoặc Tên người dùng -->
               <div class="relative shrink-0" id="user-menu-wrapper">
-                ${user ? `
+                ${
+                  user
+                    ? `
                   <button
                     type="button"
                     id="user-menu-toggle"
@@ -264,24 +273,32 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                       <p class="text-slate-500 text-xs truncate">${esc(user.email)}</p>
                     </div>
 
-                    ${!isStaffOrAdmin ? `
+                    ${
+                      !isStaffOrAdmin
+                        ? `
                       <a href="/my-orders.html" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50 text-slate-700">
                         <i data-lucide="package-check" class="w-4 h-4 text-slate-400"></i>
                         <span>Đơn hàng của tôi</span>
                       </a>
-                    ` : ''}
+                    `
+                        : ""
+                    }
 
                     <a href="/warranty.html" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50 text-slate-700">
                       <i data-lucide="shield-check" class="w-4 h-4 text-slate-400"></i>
                       <span>Tra cứu bảo hành</span>
                     </a>
 
-                    ${isStaffOrAdmin ? `
-                      <a href="/admin/orders.html" class="flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-[#DC2626] border-t border-slate-100 font-bold">
+                    ${
+                      isStaffOrAdmin
+                        ? `
+                      <a href="/index.html" class="flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-[#DC2626] border-t border-slate-100 font-bold">
                         <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
-                        <span>Cổng quản trị</span>
+                        <span>Trang chủ</span>
                       </a>
-                    ` : ''}
+                    `
+                        : ""
+                    }
 
                     <div class="border-t border-slate-100 my-1"></div>
 
@@ -294,7 +311,8 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                       <span>Đăng xuất</span>
                     </button>
                   </div>
-                ` : `
+                `
+                    : `
                   <a
                     href="/login.html"
                     class="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-200 text-slate-700 hover:text-[#DC2626] hover:border-[#DC2626] font-bold text-xs sm:text-sm transition-colors shrink-0 whitespace-nowrap min-h-[40px]"
@@ -302,7 +320,8 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                     <i data-lucide="user" class="w-4 h-4 text-[#DC2626]"></i>
                     <span class="hidden sm:inline">Đăng nhập</span>
                   </a>
-                `}
+                `
+                }
               </div>
 
             </div>
@@ -317,67 +336,67 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
 
   const bindHeaderEvents = () => {
     // 1. Toggle danh mục dropdown
-    const catToggle = $('#btn-category-toggle', root);
-    const catDropdown = $('#category-dropdown', root);
-    const catCaret = $('#category-caret', root);
+    const catToggle = $("#btn-category-toggle", root);
+    const catDropdown = $("#category-dropdown", root);
+    const catCaret = $("#category-caret", root);
 
     if (catToggle && catDropdown) {
       catToggle.onclick = (e) => {
         e.stopPropagation();
-        const isOpen = !catDropdown.classList.contains('hidden');
+        const isOpen = !catDropdown.classList.contains("hidden");
         if (isOpen) {
-          catDropdown.classList.add('hidden');
-          catCaret?.classList.remove('rotate-180');
+          catDropdown.classList.add("hidden");
+          catCaret?.classList.remove("rotate-180");
         } else {
-          catDropdown.classList.remove('hidden');
-          catCaret?.classList.add('rotate-180');
-          $('#search-suggestions-container', root)?.classList.add('hidden');
-          $('#user-menu-dropdown', root)?.classList.add('hidden');
+          catDropdown.classList.remove("hidden");
+          catCaret?.classList.add("rotate-180");
+          $("#search-suggestions-container", root)?.classList.add("hidden");
+          $("#user-menu-dropdown", root)?.classList.add("hidden");
         }
       };
     }
 
     // 2. Toggle user menu dropdown
-    const userToggle = $('#user-menu-toggle', root);
-    const userDropdown = $('#user-menu-dropdown', root);
+    const userToggle = $("#user-menu-toggle", root);
+    const userDropdown = $("#user-menu-dropdown", root);
     if (userToggle && userDropdown) {
       userToggle.onclick = (e) => {
         e.stopPropagation();
-        const isOpen = !userDropdown.classList.contains('hidden');
+        const isOpen = !userDropdown.classList.contains("hidden");
         if (isOpen) {
-          userDropdown.classList.add('hidden');
+          userDropdown.classList.add("hidden");
         } else {
-          userDropdown.classList.remove('hidden');
-          catDropdown?.classList.add('hidden');
-          catCaret?.classList.remove('rotate-180');
-          $('#search-suggestions-container', root)?.classList.add('hidden');
+          userDropdown.classList.remove("hidden");
+          catDropdown?.classList.add("hidden");
+          catCaret?.classList.remove("rotate-180");
+          $("#search-suggestions-container", root)?.classList.add("hidden");
         }
       };
     }
 
     // 3. Nút đăng xuất
-    const logoutBtn = $('#btn-header-logout', root);
+    const logoutBtn = $("#btn-header-logout", root);
     if (logoutBtn) {
       logoutBtn.onclick = () => {
         authStore.logoutClient();
-        window.location.href = '/index.html';
+        window.location.href = "/index.html";
       };
     }
 
     // 4. Ô tìm kiếm thông minh gợi ý (REQ-002)
-    const searchInput = $('#search-input', root);
-    const clearBtn = $('#search-clear-btn', root);
-    const suggestContainer = $('#search-suggestions-container', root);
+    const searchInput = $("#search-input", root);
+    const clearBtn = $("#search-clear-btn", root);
+    const suggestContainer = $("#search-suggestions-container", root);
     let debounceTimer = null;
     let activeIndex = -1;
     let currentSuggestions = [];
 
     // Nạp sẵn query từ URL nếu có
     const urlParams = new URLSearchParams(window.location.search);
-    const initialQ = urlParams.get('q');
+    const initialQ = urlParams.get("q");
     if (initialQ && searchInput) {
       searchInput.value = initialQ;
-      clearBtn?.classList.remove('hidden');
+      clearBtn?.classList.remove("hidden");
     }
 
     const renderSuggestions = (items, query) => {
@@ -386,16 +405,16 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
       activeIndex = -1;
 
       if (!query.trim()) {
-        suggestContainer.innerHTML = '';
-        suggestContainer.classList.add('hidden');
-        searchInput?.setAttribute('aria-expanded', 'false');
+        suggestContainer.innerHTML = "";
+        suggestContainer.classList.add("hidden");
+        searchInput?.setAttribute("aria-expanded", "false");
         return;
       }
 
-      suggestContainer.classList.remove('hidden');
-      searchInput?.setAttribute('aria-expanded', 'true');
+      suggestContainer.classList.remove("hidden");
+      searchInput?.setAttribute("aria-expanded", "true");
 
-      let listHtml = '';
+      let listHtml = "";
       if (items.length > 0) {
         listHtml = `
           <div class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
@@ -403,10 +422,14 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
               <span>Sản phẩm gợi ý (${items.length})</span>
               <span class="text-[10px] text-slate-400 font-normal hidden sm:inline">Dùng phím ↑ ↓ để chọn</span>
             </div>
-            ${items.map((item, idx) => {
-              const prod = item.product || item;
-              const prodImg = prod.images?.[0] || item.thumbnail || 'https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png';
-              return `
+            ${items
+              .map((item, idx) => {
+                const prod = item.product || item;
+                const prodImg =
+                  prod.images?.[0] ||
+                  item.thumbnail ||
+                  "https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png";
+                return `
               <a
                 href="/product-detail.html?id=${prod.id}"
                 id="suggestion-item-${idx}"
@@ -442,7 +465,8 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
                 </div>
               </a>
             `;
-            }).join('')}
+              })
+              .join("")}
           </div>
         `;
       } else {
@@ -484,15 +508,15 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
       searchInput.oninput = () => {
         const val = searchInput.value;
         if (val.trim()) {
-          clearBtn?.classList.remove('hidden');
+          clearBtn?.classList.remove("hidden");
         } else {
-          clearBtn?.classList.add('hidden');
+          clearBtn?.classList.add("hidden");
         }
 
         if (debounceTimer) clearTimeout(debounceTimer);
         debounceTimer = setTimeout(async () => {
           if (!val.trim()) {
-            renderSuggestions([], '');
+            renderSuggestions([], "");
             return;
           }
           const items = await searchSuggestions(val.trim(), 6);
@@ -501,35 +525,38 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
       };
 
       searchInput.onkeydown = (e) => {
-        if (!suggestContainer || suggestContainer.classList.contains('hidden')) return;
+        if (!suggestContainer || suggestContainer.classList.contains("hidden"))
+          return;
 
-        const rows = suggestContainer.querySelectorAll('.suggestion-row');
-        if (e.key === 'ArrowDown') {
+        const rows = suggestContainer.querySelectorAll(".suggestion-row");
+        if (e.key === "ArrowDown") {
           e.preventDefault();
           if (rows.length > 0) {
             activeIndex = (activeIndex + 1) % rows.length;
             rows.forEach((r, idx) => {
-              r.classList.toggle('bg-red-50/90', idx === activeIndex);
-              r.classList.toggle('text-[#DC2626]', idx === activeIndex);
+              r.classList.toggle("bg-red-50/90", idx === activeIndex);
+              r.classList.toggle("text-[#DC2626]", idx === activeIndex);
             });
           }
-        } else if (e.key === 'ArrowUp') {
+        } else if (e.key === "ArrowUp") {
           e.preventDefault();
           if (rows.length > 0) {
             activeIndex = (activeIndex - 1 + rows.length) % rows.length;
             rows.forEach((r, idx) => {
-              r.classList.toggle('bg-red-50/90', idx === activeIndex);
-              r.classList.toggle('text-[#DC2626]', idx === activeIndex);
+              r.classList.toggle("bg-red-50/90", idx === activeIndex);
+              r.classList.toggle("text-[#DC2626]", idx === activeIndex);
             });
           }
-        } else if (e.key === 'Escape') {
+        } else if (e.key === "Escape") {
           e.preventDefault();
-          suggestContainer.classList.add('hidden');
-          searchInput.setAttribute('aria-expanded', 'false');
-        } else if (e.key === 'Enter') {
+          suggestContainer.classList.add("hidden");
+          searchInput.setAttribute("aria-expanded", "false");
+        } else if (e.key === "Enter") {
           if (activeIndex >= 0 && currentSuggestions[activeIndex]) {
             e.preventDefault();
-            const targetProd = currentSuggestions[activeIndex].product || currentSuggestions[activeIndex];
+            const targetProd =
+              currentSuggestions[activeIndex].product ||
+              currentSuggestions[activeIndex];
             window.location.href = `/product-detail.html?id=${targetProd.id}`;
           }
         }
@@ -537,7 +564,7 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
 
       searchInput.onfocus = () => {
         if (searchInput.value.trim() && currentSuggestions.length > 0) {
-          suggestContainer?.classList.remove('hidden');
+          suggestContainer?.classList.remove("hidden");
         }
       };
     }
@@ -545,30 +572,30 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
     if (clearBtn) {
       clearBtn.onclick = () => {
         if (searchInput) {
-          searchInput.value = '';
+          searchInput.value = "";
           searchInput.focus();
         }
-        clearBtn.classList.add('hidden');
-        renderSuggestions([], '');
+        clearBtn.classList.add("hidden");
+        renderSuggestions([], "");
       };
     }
 
     // Đóng dropdown khi click outside
-    document.addEventListener('click', (e) => {
-      const searchBox = $('#search-container', root);
+    document.addEventListener("click", (e) => {
+      const searchBox = $("#search-container", root);
       if (searchBox && !searchBox.contains(e.target)) {
-        suggestContainer?.classList.add('hidden');
+        suggestContainer?.classList.add("hidden");
       }
 
-      const catBox = $('#category-wrapper', root);
+      const catBox = $("#category-wrapper", root);
       if (catBox && !catBox.contains(e.target)) {
-        catDropdown?.classList.add('hidden');
-        catCaret?.classList.remove('rotate-180');
+        catDropdown?.classList.add("hidden");
+        catCaret?.classList.remove("rotate-180");
       }
 
-      const userBox = $('#user-menu-wrapper', root);
+      const userBox = $("#user-menu-wrapper", root);
       if (userBox && !userBox.contains(e.target)) {
-        userDropdown?.classList.add('hidden');
+        userDropdown?.classList.add("hidden");
       }
     });
   };
@@ -577,12 +604,12 @@ export function mountHeader(root = (typeof document !== 'undefined' ? document.g
 
   // Đăng ký subscribe giỏ hàng để cập nhật badge thời gian thực
   cartStore.subscribe((state) => {
-    const badge = $('#cart-badge', root);
-    const countText = $('#cart-count-text', root);
+    const badge = $("#cart-badge", root);
+    const countText = $("#cart-count-text", root);
     const count = cartStore.count();
     if (badge) {
       badge.textContent = count;
-      badge.classList.toggle('hidden', count === 0);
+      badge.classList.toggle("hidden", count === 0);
     }
     if (countText) {
       countText.textContent = count;

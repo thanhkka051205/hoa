@@ -96,11 +96,11 @@ function renderOrdersTable() {
       </div>
     </div>
 
-    <!-- Hộp hướng dẫn quy trình màu vàng (Wireframe Hình 13 SRS) -->
+    <!-- Hộp hướng dẫn quy trình màu vàng-->
     <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 sm:p-5 text-xs text-amber-900 space-y-1.5 shadow-xs">
       <div class="flex items-center gap-2 font-bold text-amber-950">
         <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-700"></i>
-        <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng (FR-07.5 & Wireframe Hình 13):</span>
+        <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng:</span>
       </div>
       <p class="leading-relaxed">
         Sau khi xác nhận đơn hàng (CONFIRMED), nhân viên showroom bấm nút <strong>"Gán Số Seri"</strong> để chọn số seri cho từng sản phẩm cần quản lý seri. Hệ thống chỉ cho phép chuyển sang <strong>Đang giao & lắp đặt (SHIPPING)</strong> khi tất cả sản phẩm bắt buộc đã được gán seri.

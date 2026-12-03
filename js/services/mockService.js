@@ -524,7 +524,7 @@ export const mockService = {
       throw new Error('Vui lòng điền đầy đủ các trường thông tin bắt buộc.');
     }
     if (password.length < 8) {
-      throw new Error('Mật khẩu bắt buộc phải có tối thiểu 8 ký tự (FR-01.4).');
+      throw new Error('Mật khẩu bắt buộc phải có tối thiểu 8 ký ');
     }
     const users = getStorage(STORAGE_KEYS.USERS, []);
     const cleanEmail = email.trim().toLowerCase();

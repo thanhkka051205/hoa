@@ -66,7 +66,7 @@ test('Luồng Đăng ký & Đăng nhập Khách Hàng (FR-01, DEC-001, UI-05)', 
           password: '123'
         });
       },
-      { message: 'Mật khẩu bắt buộc phải có tối thiểu 8 ký tự (FR-01.4).' }
+      { message: 'Mật khẩu bắt buộc phải có tối thiểu 8 ký tự' }
     );
   });
 

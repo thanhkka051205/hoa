@@ -59,7 +59,7 @@ function renderProductsTable() {
         </h1>
 
         <p class="text-xs text-slate-500 mt-1">
-          Theo dõi danh mục, thương hiệu, thời hạn bảo hành, quản lý seri và trạng thái hiển thị chuẩn Backend PhaHang
+          Theo dõi danh mục, thương hiệu, thời hạn bảo hành, quản lý seri và trạng thái hiển thị
         </p>
       </div>
 
