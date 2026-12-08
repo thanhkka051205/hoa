@@ -541,6 +541,21 @@ function openProductModal(editing = null) {
             class="grid grid-cols-2 sm:grid-cols-5 gap-2"
           ></div>
 
+          ${isEdit ? `
+            <div class="mt-3">
+              <p class="font-bold text-slate-700 mb-2">
+                Ảnh đang lưu trên hệ thống:
+              </p>
+
+              <div
+                id="p-existing-images"
+                class="grid grid-cols-2 sm:grid-cols-5 gap-3"
+              >
+                <p class="text-slate-400 text-xs">Đang tải ảnh...</p>
+              </div>
+            </div>
+          ` : ''}
+
           <p class="text-[10px] text-slate-500">
             JPG, PNG. Mỗi ảnh tối đa 2MB.
           </p>
@@ -644,11 +659,178 @@ function openProductModal(editing = null) {
 
   let selectedImages = [];
 
+  let existingProductImages = [];
+
+  const existingImagesContainer =
+    modal.element.querySelector('#p-existing-images');
+
+  // Hiển thị danh sách ảnh hiện tại
+  function renderExistingProductImages() {
+    if (!existingImagesContainer) return;
+
+    if (!existingProductImages.length) {
+      existingImagesContainer.innerHTML = `
+        <p class="text-slate-400 text-xs">
+          Sản phẩm chưa có ảnh.
+        </p>
+      `;
+      return;
+    }
+
+    existingImagesContainer.innerHTML = existingProductImages
+      .map(image => `
+        <div class="border border-slate-200 rounded-xl p-2">
+          <img
+            src="${esc(image.imagePath || '')}"
+            alt="Ảnh sản phẩm"
+            class="w-full h-24 object-contain rounded-lg bg-slate-50"
+          />
+
+          <div class="flex flex-col gap-1 mt-2">
+            <button
+              type="button"
+              data-replace-image="${image.imageId}"
+              class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-600 font-bold hover:bg-blue-100"
+            >
+              Thay ảnh
+            </button>
+
+            <button
+              type="button"
+              data-delete-image="${image.imageId}"
+              class="px-2 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold hover:bg-red-100"
+            >
+              Xóa ảnh
+            </button>
+          </div>
+        </div>
+      `)
+      .join('');
+  }
+
+  // Lấy danh sách ảnh từ Backend
+  async function loadExistingProductImages() {
+    if (!isEdit || !editing?.id || !existingImagesContainer) return;
+
+    try {
+      existingProductImages =
+        await mockService.getProductImages(editing.id);
+
+      renderExistingProductImages();
+
+    } catch (error) {
+      console.error('Lỗi tải ảnh sản phẩm:', error);
+
+      existingImagesContainer.innerHTML = `
+        <p class="text-red-500 text-xs">
+          Không tải được danh sách ảnh.
+        </p>
+      `;
+    }
+  }
+
+  // Tải ảnh ngay khi mở form sửa sản phẩm
+  if (isEdit) {
+    loadExistingProductImages();
+  }
+
+  // Xử lý nút thay ảnh và xóa ảnh
+  existingImagesContainer?.addEventListener('click', async event => {
+
+    // THAY ẢNH
+    const replaceButton = event.target.closest('[data-replace-image]');
+
+    if (replaceButton) {
+      const imageId = Number(replaceButton.dataset.replaceImage);
+
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'image/jpeg,image/png';
+
+      fileInput.onchange = async () => {
+        const file = fileInput.files?.[0];
+
+        if (!file) return;
+
+        if (
+          !['image/jpeg', 'image/png'].includes(file.type) ||
+          file.size > 2 * 1024 * 1024
+        ) {
+          toast.warning('Ảnh phải là JPG/PNG và không quá 2MB!');
+          return;
+        }
+
+        try {
+          replaceButton.disabled = true;
+          replaceButton.textContent = 'Đang thay...';
+
+          await mockService.updateProductImage(imageId, {
+            file: file
+          });
+
+          toast.success('Đã thay ảnh thành công!');
+
+          await loadExistingProductImages();
+          await loadProducts();
+
+        } catch (error) {
+          console.error('Lỗi thay ảnh:', error);
+
+          toast.warning(
+            error.message || 'Không thể thay ảnh. Vui lòng thử lại.'
+          );
+
+          replaceButton.disabled = false;
+          replaceButton.textContent = 'Thay ảnh';
+        }
+      };
+
+      fileInput.click();
+      return;
+    }
+
+    // XÓA ẢNH
+    const deleteButton = event.target.closest('[data-delete-image]');
+
+    if (deleteButton) {
+      const imageId = Number(deleteButton.dataset.deleteImage);
+
+      const confirmed = window.confirm(
+        'Bạn có chắc chắn muốn xóa ảnh này không?'
+      );
+
+      if (!confirmed) return;
+
+      try {
+        deleteButton.disabled = true;
+        deleteButton.textContent = 'Đang xóa...';
+
+        await mockService.deleteProductImage(imageId);
+
+        toast.success('Đã xóa ảnh sản phẩm!');
+
+        await loadExistingProductImages();
+        await loadProducts();
+
+      } catch (error) {
+        console.error('Lỗi xóa ảnh:', error);
+
+        toast.warning(
+          error.message || 'Không thể xóa ảnh. Vui lòng thử lại.'
+        );
+
+        deleteButton.disabled = false;
+        deleteButton.textContent = 'Xóa ảnh';
+      }
+    }
+  });
+
   imageInput?.addEventListener('change', () => {
     selectedImages = Array.from(imageInput.files || []);
 
-    if (selectedImages.length > 5) {
-      toast.warning('Chỉ được chọn tối đa 5 ảnh!');
+    if (existingProductImages.length + selectedImages.length > 5) {
+      toast.warning(`Sản phẩm chỉ được có tối đa 5 ảnh. Hiện có ${existingProductImages.length} ảnh.`
+    );
 
       selectedImages = [];
       imageInput.value = '';
@@ -838,8 +1020,8 @@ function openProductModal(editing = null) {
       }
 
       // Kiểm tra ảnh
-      if (selectedImages.length > 5) {
-        toast.warning('Mỗi sản phẩm chỉ được tải tối đa 5 ảnh!');
+      if (existingProductImages.length + selectedImages.length > 5) {
+        toast.warning('Tổng số ảnh của sản phẩm không được vượt quá 5!');
         return;
       }
 

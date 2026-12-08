@@ -339,6 +339,50 @@ export const apiClient = {
     });
   },
 
+  async getProductImages(productId) {
+    return await request(
+      `/product-images/product/${productId}`,
+      {
+        scope: "admin",
+      }
+    );
+  },
+
+  async updateProductImage(imageId, { file, productId, sortOrder } = {}) {
+    const formData = new FormData();
+
+    if (file) {
+      formData.append("file", file);
+    }
+
+    if (productId != null) {
+      formData.append("productId", productId);
+    }
+
+    if (sortOrder != null) {
+      formData.append("sortOrder", sortOrder);
+    }
+
+    return await request(
+      `/admin/product-images/${imageId}`,
+      {
+        method: "PUT",
+        body: formData,
+        scope: "admin",
+      }
+    );
+  },
+
+  async deleteProductImage(imageId) {
+    return await request(
+      `/admin/product-images/${imageId}`,
+      {
+        method: "DELETE",
+        scope: "admin",
+      }
+    );
+  },
+
   // UserController (/api/users)
   async getUsers({ current = 1, pageSize = 10 } = {}) {
     return await request(`/users?current=${current}&pageSize=${pageSize}`, {

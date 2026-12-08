@@ -247,6 +247,22 @@ export const mockService = {
     return toProduct(updatedProduct);
   },
 
+  // Lấy danh sách ảnh của sản phẩm
+  async getProductImages(productId) {
+    const res = await apiClient.getProductImages(productId);
+    return Array.isArray(res) ? res : (res?.data || []);
+  },
+
+  // Cập nhật thông tin hoặc thay thế ảnh sản phẩm
+  async updateProductImage(imageId, updateData = {}) {
+    return await apiClient.updateProductImage(imageId, updateData);
+  },
+
+  // Xóa ảnh sản phẩm
+  async deleteProductImage(imageId) {
+    return await apiClient.deleteProductImage(imageId);
+  },
+
   async deleteProduct(id) {
     await apiClient.deleteProduct(id);
     return true;
