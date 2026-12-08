@@ -278,6 +278,26 @@ export const apiClient = {
     });
   },
 
+  async getAdminProducts() {
+    return await request("/admin/products", {
+      scope: "admin",
+    });
+  },
+
+  async hideProduct(id) {
+    return await request(`/admin/products/${id}/hide`, {
+      method: "PUT",
+      scope: "admin",
+    });
+  },
+
+  async showProduct(id) {
+    return await request(`/admin/products/${id}/show`, {
+      method: "PUT",
+      scope: "admin",
+    });
+  },
+
   // AdminProductController (/api/admin/product-variants)
   async createProductVariant(variantData) {
     return await request("/admin/product-variants", {

@@ -155,24 +155,41 @@ function renderProductsTable() {
 
                   <td class="p-3.5 text-right">
                     <div class="flex items-center justify-end gap-1.5">
+
+                      <!-- Nút sửa -->
                       <button
                         type="button"
-                        class="btn-edit-product p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer"
+                        class="btn-edit-product p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600"
                         data-id="${p.id}"
                         title="Chỉnh sửa sản phẩm"
                       >
                         <i data-lucide="edit-3" class="w-4 h-4"></i>
                       </button>
 
+                      <!-- Nút ẩn / hiện -->
                       <button
                         type="button"
-                        class="btn-delete-product p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                        class="btn-toggle-product p-1.5 rounded-lg border border-amber-200 hover:bg-amber-50 text-amber-600"
+                        data-id="${p.id}"
+                        data-visible="${p.isVisible !== false}"
+                        data-name="${esc(p.name)}"
+                        title="${p.isVisible !== false ? 'Ẩn sản phẩm' : 'Hiện sản phẩm'}"
+                      >
+                        <i data-lucide="${p.isVisible !== false ? 'eye-off' : 'eye'}"
+                          class="w-4 h-4"></i>
+                      </button>
+
+                      <!-- Nút xóa -->
+                      <button
+                        type="button"
+                        class="btn-delete-product p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600"
                         data-id="${p.id}"
                         data-name="${esc(p.name)}"
                         title="Xóa sản phẩm"
                       >
                         <i data-lucide="trash-2" class="w-4 h-4"></i>
                       </button>
+
                     </div>
                   </td>
                 </tr>
@@ -259,6 +276,37 @@ function bindProductEvents() {
     };
   });
 
+  // Ẩn hoặc hiện sản phẩm
+  document.querySelectorAll('.btn-toggle-product').forEach(btn => {
+    btn.onclick = async () => {
+      const id = Number(btn.dataset.id);
+      const name = btn.dataset.name;
+      const isVisible = btn.dataset.visible === 'true';
+
+      const action = isVisible ? 'ẩn' : 'hiện';
+
+      const ok = await confirmDialog({
+        title: `${isVisible ? 'Ẩn' : 'Hiện'} sản phẩm`,
+        message: `Bạn có chắc chắn muốn ${action} sản phẩm "${name}"?`,
+        confirmText: `Xác nhận ${action}`,
+        cancelText: 'Hủy'
+      });
+
+      if (!ok) return;
+
+      try {
+        await mockService.setProductVisibility(id, !isVisible);
+
+        toast.success(`Đã ${action} sản phẩm "${name}"`);
+
+        await loadProducts();
+      } catch (error) {
+        toast.error(error.message || 'Không thể cập nhật trạng thái sản phẩm');
+      }
+    };
+  });
+
+  // Xóa sản phẩm
   document.querySelectorAll('.btn-delete-product').forEach(btn => {
     btn.onclick = async () => {
       const id = Number(btn.dataset.id);
@@ -266,16 +314,22 @@ function bindProductEvents() {
 
       const ok = await confirmDialog({
         title: 'Xóa sản phẩm khỏi hệ thống',
-        message: `Bạn có chắc chắn muốn xóa sản phẩm "${name}"? Hành động này không thể hoàn tác.`,
+        message: `Bạn có chắc chắn muốn xóa sản phẩm "${name}"? Sản phẩm đã có đơn hàng hoặc còn số seri sẽ không được phép xóa.`,
         confirmText: 'Xác nhận xóa',
         cancelText: 'Giữ lại',
         danger: true
       });
 
-      if (ok) {
+      if (!ok) return;
+
+      try {
         await mockService.deleteProduct(id);
-        toast.info(`Đã xóa sản phẩm "${name}"`);
+
+        toast.success(`Đã xóa sản phẩm "${name}"`);
+
         await loadProducts();
+      } catch (error) {
+        toast.error(error.message || 'Không thể xóa sản phẩm');
       }
     };
   });
