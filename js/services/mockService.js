@@ -115,16 +115,18 @@ export const mockService = {
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.min(12, Math.max(1, Number(query.limit) || 12));
 
-    const res = await apiClient.getProducts({
-      current: page,
-      pageSize: limit,
-      categoryId: query.categoryId,
-      brand: query.brand,
-      minPrice: query.minPrice,
-      maxPrice: query.maxPrice,
-      keyword: query.q,
-      sort: query.sort
-    });
+    const res = query.includeHidden
+      ? await apiClient.getAdminProducts()
+      : await apiClient.getProducts({
+          current: page,
+          pageSize: limit,
+          categoryId: query.categoryId,
+          brand: query.brand,
+          minPrice: query.minPrice,
+          maxPrice: query.maxPrice,
+          keyword: query.q,
+          sort: query.sort
+        });
 
     const body = res?.data || res;
 
@@ -132,17 +134,35 @@ export const mockService = {
       ? body
       : (body?.content || body?.items || []);
 
-    const items = list
+    const allItems = list
       .map(dto => toProduct(dto))
-      .filter(p => p && (query.includeHidden || p.isVisible !== false));
+      .filter(Boolean);
+
+    const items = query.includeHidden
+      ? allItems.slice((page - 1) * limit, page * limit)
+      : allItems.filter(p => p.isVisible !== false);
 
     return {
       items,
-      total: Number(body?.totalElements ?? body?.total ?? items.length),
+      total: query.includeHidden
+        ? allItems.length
+        : Number(body?.totalElements ?? body?.total ?? items.length),
       page,
       limit,
-      totalPages: Number(body?.totalPages ?? body?.pages ?? 1)
+      totalPages: query.includeHidden
+        ? Math.max(1, Math.ceil(allItems.length / limit))
+        : Number(body?.totalPages ?? body?.pages ?? 1)
     };
+  },
+
+  async setProductVisibility(id, isVisible) {
+    if (isVisible) {
+      await apiClient.showProduct(id);
+    } else {
+      await apiClient.hideProduct(id);
+    }
+
+    return true;
   },
 
   async getProductById(id) {
@@ -225,6 +245,22 @@ export const mockService = {
     // 4. Lấy lại dữ liệu mới nhất
     const updatedProduct = await apiClient.getProductById(id);
     return toProduct(updatedProduct);
+  },
+
+  // Lấy danh sách ảnh của sản phẩm
+  async getProductImages(productId) {
+    const res = await apiClient.getProductImages(productId);
+    return Array.isArray(res) ? res : (res?.data || []);
+  },
+
+  // Cập nhật thông tin hoặc thay thế ảnh sản phẩm
+  async updateProductImage(imageId, updateData = {}) {
+    return await apiClient.updateProductImage(imageId, updateData);
+  },
+
+  // Xóa ảnh sản phẩm
+  async deleteProductImage(imageId) {
+    return await apiClient.deleteProductImage(imageId);
   },
 
   async deleteProduct(id) {
