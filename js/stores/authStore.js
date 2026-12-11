@@ -46,6 +46,18 @@ export const authStore = {
           );
         }
         clientAuthStore.set({ user });
+
+        const role = user.role?.toUpperCase();
+        if (
+          role === "ADMIN" ||
+          role === "ROLE_ADMIN" ||
+          role === "STAFF" ||
+          role === "ROLE_STAFF"
+        ) {
+          await apiClient.login(email.trim(), password, "admin");
+          adminAuthStore.set({ user });
+        }
+
         return user;
       } catch (err) {
         if (!shouldFallbackToMock(err)) {
@@ -68,6 +80,17 @@ export const authStore = {
       throw new Error("Tài khoản đã bị tạm khóa. Vui lòng liên hệ hotline.");
     }
     clientAuthStore.set({ user });
+
+    const role = user.role?.toUpperCase();
+    if (
+      role === "ADMIN" ||
+      role === "ROLE_ADMIN" ||
+      role === "STAFF" ||
+      role === "ROLE_STAFF"
+    ) {
+      adminAuthStore.set({ user });
+    }
+
     return user;
   },
   async registerClient(userData) {
@@ -146,7 +169,12 @@ export const authStore = {
     if (!user) {
       throw new Error("Tài khoản quản trị không tồn tại.");
     }
-    if (user.role !== "ADMIN" && user.role !== "STAFF") {
+    if (
+      user.role !== "ADMIN" &&
+      user.role !== "STAFF" &&
+      user.role !== "ROLE_ADMIN" &&
+      user.role !== "ROLE_STAFF"
+    ) {
       throw new Error("Bạn không có quyền truy cập cổng Quản trị.");
     }
     if (user.password && user.password !== password) {

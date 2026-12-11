@@ -92,10 +92,9 @@ export function initAuthPage() {
     const form = document.getElementById("login-form");
     const emailInput = document.getElementById("login-email");
     const passInput = document.getElementById("login-password");
-    const roleInput = document.getElementById("login-role");
     const submitBtn = document.getElementById("btn-login-submit");
 
-    [emailInput, passInput, roleInput].forEach((inp) => {
+    [emailInput, passInput].forEach((inp) => {
       inp?.addEventListener("input", () => clearFieldError(inp));
     });
 
@@ -107,7 +106,6 @@ export function initAuthPage() {
 
         const email = emailInput?.value?.trim();
         const password = passInput?.value?.trim();
-        const role = roleInput?.value?.trim();
 
         let hasError = false;
         if (!email) {
@@ -135,11 +133,13 @@ export function initAuthPage() {
         `;
 
         try {
-          const user = await authStore.loginClient(email, password, role);
-          if (role === "admin") {
-            window.location.href = "/admin/dashboard.html";
-          } else if(role === "staff") {
-            window.location.href = "/staff/dashboard.html";
+          const user = await authStore.loginClient(email, password);
+          const userRole = user?.role?.toUpperCase();
+
+          if (userRole === "ADMIN" || userRole === "ROLE_ADMIN") {
+            window.location.href = "/admin/index.html";
+          } else if (userRole === "STAFF" || userRole === "ROLE_STAFF") {
+            window.location.href = "/staff/index.html";
           } else {
             window.location.href = "/index.html";
           }
@@ -312,7 +312,7 @@ export function initAuthPage() {
         } else if (!validatePassword(password)) {
           showFieldError(
             passInput,
-            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự, ít nhất 1 chữ hoa, 1 chữ thường và 1 số.",
+            "Mật khẩu phải có ít nhất 8 ký tự và bao gồm ít nhất một chữ cái viết hoa, một chữ cái viết thường, một chữ số và một ký tự đặc biệt.",
           );
           hasError = true;
         }
