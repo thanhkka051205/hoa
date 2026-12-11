@@ -6,8 +6,8 @@
 export const API_CONFIG = {
   // Cổng mặc định của Backend Spring Boot theo application.properties
   //BASE_URL: "https://mayflower-aspect-profusely.ngrok-free.dev/api",
-  //BASE_URL: 'http://localhost:8081/api',
-  BASE_URL: "https://hoa-backend-xzak.onrender.com/api",
+  BASE_URL: "http://localhost:8081/api",
+  //BASE_URL: "https://hoa-backend-xzak.onrender.com/api",
 
   // Mặc định sẵn sàng kết nối trực tiếp Backend (Backend có gì lấy nấy)
   USE_API: true,

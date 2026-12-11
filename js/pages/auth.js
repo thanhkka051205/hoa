@@ -12,6 +12,7 @@ import {
   clearFieldError,
   validateEmail,
   validatePhone,
+  validatePassword,
 } from "../core/validate.js";
 import { esc } from "../core/dom.js";
 
@@ -91,9 +92,10 @@ export function initAuthPage() {
     const form = document.getElementById("login-form");
     const emailInput = document.getElementById("login-email");
     const passInput = document.getElementById("login-password");
+    const roleInput = document.getElementById("login-role");
     const submitBtn = document.getElementById("btn-login-submit");
 
-    [emailInput, passInput].forEach((inp) => {
+    [emailInput, passInput, roleInput].forEach((inp) => {
       inp?.addEventListener("input", () => clearFieldError(inp));
     });
 
@@ -105,6 +107,7 @@ export function initAuthPage() {
 
         const email = emailInput?.value?.trim();
         const password = passInput?.value?.trim();
+        const role = roleInput?.value?.trim();
 
         let hasError = false;
         if (!email) {
@@ -132,11 +135,15 @@ export function initAuthPage() {
         `;
 
         try {
-          const user = await authStore.loginClient(email, password);
-          toast.success(`Chào mừng ${user.fullName} đã quay trở lại!`);
-          setTimeout(() => {
+          const user = await authStore.loginClient(email, password, role);
+          if (role === "admin") {
+            window.location.href = "/admin/dashboard.html";
+          } else if(role === "staff") {
+            window.location.href = "/staff/dashboard.html";
+          } else {
             window.location.href = "/index.html";
-          }, 350);
+          }
+          toast.success(`Đăng nhập thành công! Chào mừng ${user.fullName}`);
         } catch (err) {
           submitBtn.disabled = false;
           submitBtn.innerHTML = `
@@ -196,7 +203,7 @@ export function initAuthPage() {
             <input
               type="tel"
               id="reg-phone"
-              placeholder="Ví dụ: 0988123456"
+              placeholder="Nhập số điện thoại..."
               class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden font-mono"
               required
             />
@@ -302,10 +309,10 @@ export function initAuthPage() {
         if (!password) {
           showFieldError(passInput, "Vui lòng đặt mật khẩu.");
           hasError = true;
-        } else if (password.length < 8) {
+        } else if (!validatePassword(password)) {
           showFieldError(
             passInput,
-            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự",
+            "Mật khẩu bắt buộc phải có tối thiểu 8 ký tự, ít nhất 1 chữ hoa, 1 chữ thường và 1 số.",
           );
           hasError = true;
         }
@@ -333,7 +340,7 @@ export function initAuthPage() {
           });
           toast.success(`Đăng ký thành công! Chào mừng ${user.fullName}`);
           setTimeout(() => {
-            window.location.href = "/index.html";
+            window.location.href = "/login.html";
           }, 400);
         } catch (err) {
           submitBtn.disabled = false;

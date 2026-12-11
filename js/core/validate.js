@@ -36,6 +36,12 @@ export function validateEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+export function validatePassword(password) {
+  const regex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+  if (!password || !regex.test(password)) return false;
+  return true;
+}
+
 export function validatePhone(phone) {
   if (!phone) return false;
   const clean = phone.replace(/[\s.-]/g, '');
