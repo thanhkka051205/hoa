@@ -122,6 +122,8 @@ export const mockService = {
           pageSize: limit,
           categoryId: query.categoryId,
           brand: query.brand,
+          spec: query.spec,
+          color: query.color,
           minPrice: query.minPrice,
           maxPrice: query.maxPrice,
           keyword: query.q,

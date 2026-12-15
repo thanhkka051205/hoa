@@ -198,6 +198,8 @@ export const apiClient = {
     pageSize = 12,
     categoryId,
     brand,
+    spec,
+    color,
     minPrice,
     maxPrice,
     keyword,
@@ -213,6 +215,9 @@ export const apiClient = {
     }
 
     if (brand) params.set("brand", brand);
+
+    if (spec) params.set("spec", spec);
+  if (color) params.set("color", color);
 
     if (minPrice !== undefined && minPrice !== null) {
       params.set("minPrice", minPrice);
@@ -245,6 +250,8 @@ export const apiClient = {
     const params = new URLSearchParams();
     if (brand) params.set("brand", brand);
     if (categoryId) params.set("categoryId", categoryId);
+    if (spec) params.set("spec", spec);
+    if (color) params.set("color", color);
     if (minPrice !== undefined && minPrice !== null)
       params.set("minPrice", minPrice);
     if (maxPrice !== undefined && maxPrice !== null)

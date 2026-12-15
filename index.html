@@ -117,10 +117,38 @@
             </select>
           </div>
 
-          <!-- BƯỚC 3: Mức giá -->
+          <!-- BƯỚC 3: Thông số kỹ thuật -->
           <div class="space-y-1.5">
             <label class="font-bold text-slate-800 block text-xs flex items-center gap-1.5">
               <span class="w-4 h-4 rounded-full bg-red-100 text-[#DC2626] text-[10px] flex items-center justify-center font-bold">3</span>
+              <span>Thông số kỹ thuật</span>
+            </label>
+            <input
+              id="filter-spec"
+              type="text"
+              placeholder="VD: 55 inch, 4K, Inverter, 120Hz..."
+              class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+            />
+          </div>
+
+          <!-- BƯỚC 4: Màu sắc -->
+          <div class="space-y-1.5">
+            <label class="font-bold text-slate-800 block text-xs flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded-full bg-red-100 text-[#DC2626] text-[10px] flex items-center justify-center font-bold">4</span>
+              <span>Màu Sắc</span>
+            </label>
+            <input
+              id="filter-color"
+              type="text"
+              placeholder="VD: Đen, Trắng..."
+              class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+            />
+          </div>
+
+          <!-- BƯỚC 5: Mức giá -->
+          <div class="space-y-1.5">
+            <label class="font-bold text-slate-800 block text-xs flex items-center gap-1.5">
+              <span class="w-4 h-4 rounded-full bg-red-100 text-[#DC2626] text-[10px] flex items-center justify-center font-bold">5</span>
               <span>Khoảng Giá</span>
             </label>
             <select id="filter-price" class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold focus:border-[#DC2626] outline-hidden">
@@ -132,10 +160,10 @@
             </select>
           </div>
 
-          <!-- BƯỚC 4: Sắp xếp -->
+          <!-- BƯỚC 6: Sắp xếp -->
           <div class="space-y-1.5">
             <label class="font-bold text-slate-800 block text-xs flex items-center gap-1.5">
-              <span class="w-4 h-4 rounded-full bg-red-100 text-[#DC2626] text-[10px] flex items-center justify-center font-bold">4</span>
+              <span class="w-4 h-4 rounded-full bg-red-100 text-[#DC2626] text-[10px] flex items-center justify-center font-bold">6</span>
               <span>Sắp Xếp</span>
             </label>
             <select id="filter-sort" class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold focus:border-[#DC2626] outline-hidden">
@@ -246,6 +274,32 @@
               <option value="Cuckoo">Cuckoo</option>
             </select>
           </div>
+
+          <div class="space-y-1.5">
+            <label class="font-bold text-slate-800 block text-xs">
+              3. Thông số kỹ thuật
+            </label>
+
+            <input
+              id="mobile-filter-spec"
+              type="text"
+              placeholder="VD: 256GB, 8GB RAM..."
+              class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold"
+            />
+          </div>
+
+          <div class="space-y-1.5">
+          <label class="font-bold text-slate-800 block text-xs">
+            Màu sắc
+          </label>
+
+          <input
+            id="mobile-filter-color"
+            type="text"
+            placeholder="VD: Đen, Trắng..."
+            class="w-full h-9 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-semibold"
+          />
+        </div>
 
           <div class="space-y-1.5">
             <label class="font-bold text-slate-800 block text-xs">3. Mức Giá</label>

@@ -40,6 +40,8 @@ const sortLabels = {
 let currentFilter = {
   categoryId: getQueryParam('category') || '',
   brand: getQueryParam('brand') || '',
+  spec: getQueryParam('spec') || '',
+  color: getQueryParam('color') || '',
   priceRange: getQueryParam('price') || '',
   sort: getQueryParam('sort') || 'newest',
   q: getQueryParam('q') || '',
@@ -121,11 +123,15 @@ function initFilterValues() {
 
   setSelect('filter-category', currentFilter.categoryId);
   setSelect('filter-brand', currentFilter.brand);
+  setSelect('filter-spec', currentFilter.spec);
+  setSelect('filter-color', currentFilter.color);
   setSelect('filter-price', currentFilter.priceRange);
   setSelect('filter-sort', currentFilter.sort);
 
   setSelect('mobile-filter-category', currentFilter.categoryId);
   setSelect('mobile-filter-brand', currentFilter.brand);
+  setSelect('mobile-filter-spec', currentFilter.spec);
+  setSelect('mobile-filter-color', currentFilter.color);
   setSelect('mobile-filter-price', currentFilter.priceRange);
   setSelect('mobile-filter-sort', currentFilter.sort);
 
@@ -154,6 +160,8 @@ async function loadAndRender() {
   const isFiltered = Boolean(
     currentFilter.categoryId ||
     currentFilter.brand ||
+    currentFilter.spec ||
+    currentFilter.color ||
     currentFilter.priceRange ||
     currentFilter.q ||
     (currentFilter.sort && currentFilter.sort !== 'newest')
@@ -252,6 +260,8 @@ async function loadAndRender() {
     const query = {
       categoryId: currentFilter.categoryId,
       brand: currentFilter.brand,
+      spec: currentFilter.spec,
+      color: currentFilter.color,
       minPrice,
       maxPrice,
       sort: currentFilter.sort,
@@ -310,6 +320,21 @@ function renderActiveChips(container, isFiltered) {
     chips.push({
       key: 'brand',
       label: `Hãng: ${currentFilter.brand}`
+    });
+  }
+
+  if (currentFilter.spec) {
+    chips.push({
+      key: 'spec',
+      label: `Thông số: ${currentFilter.spec}`
+    });
+  }
+
+  // Chip màu sắc
+  if (currentFilter.color) {
+    chips.push({
+      key: 'color',
+      label: `Màu sắc: ${currentFilter.color}`
     });
   }
 
@@ -376,6 +401,8 @@ function renderActiveChips(container, isFiltered) {
       const key = btn.dataset.key;
       if (key === 'categoryId') currentFilter.categoryId = '';
       else if (key === 'brand') currentFilter.brand = '';
+      else if (key === 'spec') currentFilter.spec = '';
+      else if (key === 'color') currentFilter.color = '';
       else if (key === 'priceRange') currentFilter.priceRange = '';
       else if (key === 'sort') currentFilter.sort = 'newest';
       else if (key === 'q') currentFilter.q = '';
@@ -482,6 +509,8 @@ function applyQueryToUrl() {
   const params = new URLSearchParams();
   if (currentFilter.categoryId) params.set('category', currentFilter.categoryId);
   if (currentFilter.brand) params.set('brand', currentFilter.brand);
+  if (currentFilter.spec) params.set('spec', currentFilter.spec);
+  if (currentFilter.color) params.set('color', currentFilter.color);
   if (currentFilter.priceRange) params.set('price', currentFilter.priceRange);
   if (currentFilter.sort && currentFilter.sort !== 'newest') params.set('sort', currentFilter.sort);
   if (currentFilter.q) params.set('q', currentFilter.q);
@@ -492,10 +521,12 @@ function applyQueryToUrl() {
 }
 
 function bindFilterEvents() {
-  const onFilterChange = (catVal, brandVal, priceVal, sortVal) => {
+  const onFilterChange = (catVal, brandVal, specVal, colorVal, priceVal, sortVal) => {
     const prevCat = currentFilter.categoryId;
     currentFilter.categoryId = catVal || '';
     currentFilter.brand = brandVal || '';
+    currentFilter.spec = specVal || '';
+    currentFilter.color = colorVal || '';
     currentFilter.priceRange = priceVal || '';
     currentFilter.sort = sortVal || 'newest';
     currentFilter.page = 1;
@@ -510,13 +541,15 @@ function bindFilterEvents() {
   };
 
   // Tự động lọc khi đổi select trên desktop
-  ['filter-category', 'filter-brand', 'filter-price', 'filter-sort'].forEach(id => {
+  ['filter-category', 'filter-brand', 'filter-spec', 'filter-color', 'filter-price', 'filter-sort'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.onchange = () => {
         onFilterChange(
           document.getElementById('filter-category')?.value,
           document.getElementById('filter-brand')?.value,
+          document.getElementById('filter-spec')?.value,
+          document.getElementById('filter-color')?.value,
           document.getElementById('filter-price')?.value,
           document.getElementById('filter-sort')?.value
         );
@@ -525,13 +558,15 @@ function bindFilterEvents() {
   });
 
   // Tự động lọc khi đổi select trên mobile
-  ['mobile-filter-category', 'mobile-filter-brand', 'mobile-filter-price', 'mobile-filter-sort'].forEach(id => {
+  ['mobile-filter-category', 'mobile-filter-brand', 'mobile-filter-spec', 'mobile-filter-color', 'mobile-filter-price', 'mobile-filter-sort'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.onchange = () => {
         onFilterChange(
           document.getElementById('mobile-filter-category')?.value,
           document.getElementById('mobile-filter-brand')?.value,
+          document.getElementById('mobile-filter-spec')?.value,
+          document.getElementById('mobile-filter-color')?.value,
           document.getElementById('mobile-filter-price')?.value,
           document.getElementById('mobile-filter-sort')?.value
         );
@@ -547,6 +582,8 @@ function bindFilterEvents() {
       onFilterChange(
         document.getElementById('filter-category')?.value,
         document.getElementById('filter-brand')?.value,
+        document.getElementById('filter-spec')?.value,
+        document.getElementById('filter-color')?.value,
         document.getElementById('filter-price')?.value,
         document.getElementById('filter-sort')?.value
       );
@@ -560,6 +597,8 @@ function bindFilterEvents() {
       onFilterChange(
         document.getElementById('mobile-filter-category')?.value,
         document.getElementById('mobile-filter-brand')?.value,
+        document.getElementById('mobile-filter-spec')?.value,
+        document.getElementById('mobile-filter-color')?.value,
         document.getElementById('mobile-filter-price')?.value,
         document.getElementById('mobile-filter-sort')?.value
       );
