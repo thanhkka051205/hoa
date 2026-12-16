@@ -41,6 +41,6 @@ if (!globalThis.window) {
     localStorage: globalThis.localStorage,
     addEventListener: () => {},
     removeEventListener: () => {},
-    location: { search: '', href: 'http://localhost/' }
+    location: { search: '', href: 'http://localhost/', hostname: 'localhost' }
   };
 }

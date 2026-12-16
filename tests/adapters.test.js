@@ -426,6 +426,31 @@ test('Phân trang ResultPaginationalDTO và Tích hợp Payment Backend afa9fde'
     assert.equal(paginated.items[0].name, 'Tivi');
   });
 
+  await t.test('unwrapPaginated: đọc result khi backend không gửi meta', () => {
+    const response = {
+      result: [
+        { userId: 1, fullName: 'Admin', role: 'ADMIN' },
+        { userId: 2, fullName: 'Khách hàng', role: 'CUSTOMER' }
+      ]
+    };
+
+    const paginated = unwrapPaginated(response, toUser);
+    assert.equal(paginated.items.length, 2);
+    assert.equal(paginated.items[0].id, 1);
+    assert.equal(paginated.meta.pages, 1);
+  });
+
+  await t.test('unwrapPaginated: chấp nhận tổng số trang dùng totalPages', () => {
+    const response = {
+      meta: { page: 1, pageSize: 10, totalPages: 5, total: 50 },
+      result: [{ userId: 1, fullName: 'Admin', role: 'ADMIN' }]
+    };
+
+    const paginated = unwrapPaginated(response, toUser);
+    assert.equal(paginated.meta.pages, 5);
+    assert.equal(paginated.meta.total, 50);
+  });
+
   await t.test('apiClient.createPayment: gửi đúng định dạng và có fallback phi chặn', async () => {
     const res = await apiClient.createPayment({
       orderId: 9999,

@@ -2,7 +2,7 @@
  * Dịch vụ tìm kiếm & gợi ý sản phẩm thông minh (REQ-002, DEC-002, DEC-003)
  */
 import { mockService } from './mockService.js';
-import { removeVietnameseTones } from '../core/format.js';
+import { removeVietnameseTones } from '../utils/format.js';
 
 let indexedProducts = [];
 let isLoaded = false;

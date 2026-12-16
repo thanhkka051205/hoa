@@ -38,7 +38,7 @@ test('Tìm kiếm gợi ý sản phẩm thông minh (REQ-002, DEC-002, DEC-003)'
   });
 
   await t.test('Phân loại danh mục hiển thị trang chủ không bị rỗng (isProductInCategory)', async () => {
-    const { isProductInCategory } = await import('../js/pages/home.js');
+    const { isProductInCategory } = await import('../js/utils/catalog.js');
     const { INITIAL_PRODUCTS } = await import('./fixtures/testFixtures.js');
 
     const cat1 = INITIAL_PRODUCTS.filter(p => isProductInCategory(p, 1));

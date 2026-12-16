@@ -1,7 +1,7 @@
 import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { formatVND, formatDate, formatDateTime, removeVietnameseTones } from '../js/core/format.js';
+import { formatVND, formatDate, formatDateTime, removeVietnameseTones } from '../js/utils/format.js';
 
 test('formatVND định dạng số tiền VND theo chuẩn UI-04', () => {
   assert.equal(formatVND(15500000), '15.500.000 ₫');

@@ -6,8 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import './setup.js';
 import { toProduct, enrichProduct } from '../js/services/adapters.js';
-import { renderGapBadge, renderBackendGapBanner, renderMissingImageBox, renderGapButton } from '../js/core/backendGaps.js';
-import { renderProductCard } from '../js/components/productCard.js';
+import { renderGapBadge, renderBackendGapBanner, renderMissingImageBox, renderGapButton } from '../js/utils/backendGaps.js';
+import { renderProductCard } from '../js/components/shared/productCard.js';
 import { mockService } from '../js/services/mockService.js';
 import { cartStore } from '../js/stores/cartStore.js';
 

@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
-import { validateEmail, validatePhone, showFieldError, clearFieldError } from '../js/core/validate.js';
+import { validateEmail, validatePhone, showFieldError, clearFieldError } from '../js/utils/validate.js';
 
 test('Kiểm tra hàm tiện ích xác thực dữ liệu Form (UI-05)', async (t) => {
   await t.test('validateEmail nhận diện đúng định dạng', () => {

@@ -88,6 +88,35 @@ test('apiClient.login: unwrap RestResponse<ResLoginDTO> và lưu token đúng sc
   });
 });
 
+test('apiClient.login: trả thông báo xác thực từ backend khi thông tin đăng nhập sai', async () => {
+  globalThis.fetch = async () =>
+    mockJsonResponse(401, { message: 'Bad credentials' });
+
+  await assert.rejects(
+    () => apiClient.login('khach@gmail.com', 'sai-mat-khau', 'client'),
+    (err) => err.status === 401 && err.message === 'Bad credentials'
+  );
+});
+
+test('apiClient.getProducts: gửi đúng phân trang hiện tại và kích thước trang', async () => {
+  let requestUrl = '';
+  globalThis.fetch = async (url) => {
+    requestUrl = url;
+    return mockJsonResponse(200, {
+      statusCode: 200,
+      data: {
+        meta: { page: 1, pageSize: 100, pages: 1, total: 50 },
+        result: []
+      }
+    });
+  };
+
+  await apiClient.getProducts({ current: 1, pageSize: 100 });
+  const parsedUrl = new URL(requestUrl);
+  assert.equal(parsedUrl.searchParams.get('current'), '1');
+  assert.equal(parsedUrl.searchParams.get('pageSize'), '100');
+});
+
 test('apiClient.register: gọi POST /auth/register, unwrap RestResponse và chuẩn hóa user', async () => {
   let captured = null;
   globalThis.fetch = async (url, options) => {
@@ -150,6 +179,127 @@ test('apiClient.updateUserRole: gọi PATCH /users/{id}/role bằng token admin'
   assert.equal(captured.options.headers['Authorization'], 'Bearer admin-token-valid');
   assert.deepEqual(JSON.parse(captured.options.body), { role: 'STAFF' });
   assert.equal(updated.role, 'STAFF');
+});
+
+test('apiClient.updateCoupon: PUT theo mã coupon bằng token admin', async () => {
+  tokenManager.set('admin-coupon-token', 'admin');
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return mockJsonResponse(200, {
+      statusCode: 200,
+      data: { code: 'GIAM50K', status: false }
+    });
+  };
+  const payload = {
+    code: 'GIAM50K',
+    discountType: 'AMOUNT',
+    discountValue: 50000,
+    minOrderAmount: 300000,
+    usageLimit: 20,
+    endDate: '2026-12-31T23:59:59',
+    status: false
+  };
+
+  await apiClient.updateCoupon('GIAM50K', payload);
+
+  assert.equal(calls[0].url, `${API_CONFIG.BASE_URL}/coupons/GIAM50K`);
+  assert.equal(calls[0].options.method, 'PUT');
+  assert.equal(calls[0].options.headers.Authorization, 'Bearer admin-coupon-token');
+  assert.deepEqual(JSON.parse(calls[0].options.body), payload);
+});
+
+test('apiClient.deleteCoupon: DELETE mã coupon và xử lý response 204', async () => {
+  tokenManager.set('admin-coupon-token', 'admin');
+  let captured = null;
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return mockJsonResponse(204, null);
+  };
+
+  const result = await apiClient.deleteCoupon('PHA HANG 50K');
+
+  assert.equal(result, null);
+  assert.equal(
+    captured.url,
+    `${API_CONFIG.BASE_URL}/coupons/PHA%20HANG%2050K`,
+  );
+  assert.equal(captured.options.method, 'DELETE');
+  assert.equal(captured.options.headers.Authorization, 'Bearer admin-coupon-token');
+});
+
+test('apiClient.createOrder: gửi đúng các dòng giỏ hàng được chọn', async () => {
+  tokenManager.set('selected-cart-token', 'client');
+  let captured = null;
+  globalThis.fetch = async (url, options) => {
+    captured = { url, options };
+    return mockJsonResponse(201, {
+      statusCode: 201,
+      data: { orderId: 501 }
+    });
+  };
+
+  await apiClient.createOrder({
+    receiverName: 'Khách hàng',
+    receiverPhone: '0988123456',
+    shipAddress: 'Gia Lâm',
+    cartItemIds: [11, 12]
+  });
+
+  assert.equal(captured.url, `${API_CONFIG.BASE_URL}/orders`);
+  assert.deepEqual(JSON.parse(captured.options.body), {
+    receiverName: 'Khách hàng',
+    receiverPhone: '0988123456',
+    shipAddress: 'Gia Lâm',
+    paymentMethod: 'COD',
+    cartItemIds: [11, 12]
+  });
+  assert.equal(captured.options.headers.Authorization, 'Bearer selected-cart-token');
+});
+
+test('apiClient: các thao tác tài khoản dùng API bảo mật và token khách hàng', async () => {
+  tokenManager.set('account-client-token', 'client');
+  const calls = [];
+  globalThis.fetch = async (url, options) => {
+    calls.push({ url, options });
+    return mockJsonResponse(options.method === 'DELETE' ? 204 : 200, {
+      statusCode: 200,
+      data: options.method === 'GET' && url.endsWith('/addresses')
+        ? []
+        : { userId: 7, fullName: 'Khách hàng', email: 'khach@example.com' }
+    });
+  };
+
+  await apiClient.getMyProfile();
+  await apiClient.updateMyProfile({
+    fullName: 'Khách hàng',
+    email: 'khach@example.com',
+    phone: '0912345678'
+  });
+  await apiClient.changeMyPassword({
+    currentPassword: 'Current123',
+    newPassword: 'Newpass456',
+    confirmNewPassword: 'Newpass456'
+  });
+  await apiClient.getMyAddresses();
+  await apiClient.createMyAddress({ receiverName: 'Khách hàng' });
+  await apiClient.updateMyAddress(21, { receiverName: 'Khách hàng' });
+  await apiClient.setMyDefaultAddress(21);
+  await apiClient.deleteMyAddress(21);
+
+  assert.deepEqual(calls.map(({ url, options }) => [url, options.method]), [
+    [`${API_CONFIG.BASE_URL}/account/profile`, 'GET'],
+    [`${API_CONFIG.BASE_URL}/account/profile`, 'PUT'],
+    [`${API_CONFIG.BASE_URL}/account/password`, 'PUT'],
+    [`${API_CONFIG.BASE_URL}/account/addresses`, 'GET'],
+    [`${API_CONFIG.BASE_URL}/account/addresses`, 'POST'],
+    [`${API_CONFIG.BASE_URL}/account/addresses/21`, 'PUT'],
+    [`${API_CONFIG.BASE_URL}/account/addresses/21/default`, 'PUT'],
+    [`${API_CONFIG.BASE_URL}/account/addresses/21`, 'DELETE']
+  ]);
+  assert.ok(calls.every(({ options }) =>
+    options.headers.Authorization === 'Bearer account-client-token'
+  ));
 });
 
 test('apiClient: lỗi 401 xóa đúng token theo scope và giữ scope còn lại', async () => {

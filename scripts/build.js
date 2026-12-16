@@ -55,20 +55,13 @@ for (const file of rootFiles) {
 
 // 4. Sao chép thư mục admin/
 console.log('4. Sao chép phân hệ admin/...');
-if (fs.existsSync(path.join(rootDir, 'admin'))) {
-  copyDirSync(path.join(rootDir, 'admin'), path.join(distDir, 'admin'));
-  const adminFiles = fs.readdirSync(path.join(distDir, 'admin'));
-  console.log(`   + admin/ (${adminFiles.length} tệp)`);
-}
-
-// 5. Sao chép thư mục css/ và js/
-console.log('5. Sao chép tài nguyên css/ và js/...');
-if (fs.existsSync(path.join(rootDir, 'css'))) {
-  copyDirSync(path.join(rootDir, 'css'), path.join(distDir, 'css'));
-}
-if (fs.existsSync(path.join(rootDir, 'js'))) {
-  copyDirSync(path.join(rootDir, 'js'), path.join(distDir, 'js'));
+for (const directory of ['admin', 'customer', 'staff', 'css', 'js', 'assets']) {
+  const source = path.join(rootDir, directory);
+  if (fs.existsSync(source)) {
+    copyDirSync(source, path.join(distDir, directory));
+    console.log(`   + ${directory}/`);
+  }
 }
 
 console.log('--- HOÀN TẤT BUILD THÀNH CÔNG CHO VERCEL VÀ PRODUCTION ---');
-console.log(`Đã xuất đầy đủ 16 màn hình vào ${distDir}`);
+console.log(`Đã xuất website và tài nguyên theo vai trò vào ${distDir}`);

@@ -1,4 +1,4 @@
-# Website Bán Thiết Bị Điện Tử & iPhone - Trung Thực Mobile (Frontend)
+# Website Điện Máy Pha Hằng
 
 Mã dự án: **PROJ-TTM-WEB**  
 Đặc tả yêu cầu: **SRS-V1.0.0** (`SRS_Website_Trung_Thuc_Mobile.docx`)  
@@ -7,17 +7,26 @@ Mã dự án: **PROJ-TTM-WEB**
 ---
 
 ## 1. Công Nghệ & Kiến Trúc
-- **Framework**: Vue 3.5+ (Composition API với `<script setup lang="ts">`) + Vite 6 + TypeScript.
-- **Styling**: Hệ thống **SaaS Design System** với TailwindCSS và Design Tokens (`src/styles/tokens.css`):
-  - Bảng màu hiện đại: Indigo & Neutral Slate.
-  - Controls: Chiều cao tối thiểu 40px đạt chuẩn `UI-03`.
-  - Hiệu ứng: Soft Elevation Shadow, viền bo 8px/12px chuẩn SaaS Dashboard & E-Commerce.
-- **Quản lý trạng thái (State)**: Pinia stores (`auth`, `cart`, `ui`).
-- **Điều hướng (Router)**: Vue Router 4 với Navigation Guards phân quyền theo vai trò (Khách hàng, Nhân viên, Quản trị viên).
-- **Bộ icon**: Lucide Vue Next.
-- **Tầng API linh hoạt (Dual Adapter Pattern)**:
-  - **Mock Service Adapter**: Sử dụng dữ liệu mẫu phong phú lưu trong `localStorage`, hỗ trợ test trọn vẹn 100% chức năng ngay lập tức mà không cần backend.
-  - **Real REST Service Adapter**: Kết nối trực tiếp vào Backend Spring Boot REST API qua Axios Interceptor và JWT Bearer Token.
+- Frontend tĩnh dùng JavaScript ES modules, HTML và CSS; không dùng Vue/Vite.
+- Tailwind CSS 3 được biên dịch qua `npm run build:css`; design tokens nằm trong `css/`.
+- API client, adapters và dịch vụ hiện có nằm trong `js/services/`; phiên đăng nhập và giỏ hàng nằm trong `js/stores/`.
+- Guard xác thực/phân quyền ở `js/guards/`; component giao diện ở `js/components/`.
+- Các trang được tách theo vai trò trong `admin/`, `staff/`, `customer/`; các entry HTML đăng nhập/đăng ký và cấu hình build vẫn ở root.
+
+### Cấu trúc thư mục chính
+```text
+admin/                     Trang quản trị
+staff/                     Trang nhân viên
+customer/                  Trang khách hàng
+css/                       Tailwind CSS và design tokens
+assets/                    Hình ảnh, logo và icon
+js/components/{admin,staff,customer,shared}/
+js/pages/{admin,staff,customer,auth}/
+js/{services,guards,utils,config,vendor}/
+docs/                      Tài liệu dự án
+scripts/                   Build và công cụ hỗ trợ
+tests/                     Kiểm thử
+```
 
 ---
 
@@ -26,7 +35,7 @@ Mã dự án: **PROJ-TTM-WEB**
 |---|---|---|---|
 | **SCR-01** | Trang chủ & Danh mục | Mọi người | Banner, thanh menu danh mục, thanh tìm kiếm, bộ lọc giá/loại/tình trạng máy, lưới sản phẩm, phân trang |
 | **SCR-02** | Chi tiết sản phẩm | Mọi người | Gallery ảnh, chọn biến thể dung lượng/màu sắc, hiển thị % pin với máy cũ, giá & tồn kho thời gian thực, nút Thêm giỏ & Mua ngay |
-| **SCR-03** | Đăng ký & Đăng nhập | Mọi người | Xác thực JWT, form validate tiếng Việt (UI-05), hỗ trợ đăng nhập nhanh Admin / Staff / Khách để thử nghiệm |
+| **SCR-03** | Đăng ký & Đăng nhập | Mọi người | Một trang đăng nhập chung; chuyển hướng theo role Admin / Staff / Customer sau khi xác thực JWT |
 | **SCR-04** | Giỏ hàng | Khách hàng | Tăng/giảm số lượng kiểm tra tồn kho `stock_qty`, xóa món, tính tạm tính, chuyển sang đặt hàng |
 | **SCR-05** | Đặt hàng & Thanh toán | Khách hàng | Nhập thông tin nhận hàng, áp dụng coupon giảm giá, chọn COD hoặc Chuyển khoản (có thông tin STK MB Bank) |
 | **SCR-06** | Đơn hàng của tôi | Khách hàng | Danh sách đơn, chi tiết đơn, xem mã IMEI máy xuất kho, nút Hủy đơn cho đơn `Chờ xác nhận` (BR-05) có popup xác nhận |
@@ -60,31 +69,26 @@ Mã dự án: **PROJ-TTM-WEB**
 npm install
 ```
 
-### Chạy môi trường Development (Chế độ Mock có sẵn dữ liệu test)
+### Chạy máy chủ tĩnh tại local
 ```bash
-npm run dev
+npm run start
 ```
-Mặc định hệ thống chạy tại: `http://localhost:5173`
+Mặc định dùng máy chủ tĩnh `serve`; cổng được chọn bởi công cụ khi khởi chạy.
 
-### Chạy Unit Test kiểm thử (Vitest)
+### Chạy kiểm thử Node.js
 ```bash
 npm test
 ```
 
-### Build kiểm tra sản phẩm
+### Build website
 ```bash
 npm run build
 ```
+Build tạo nội dung triển khai trong `dist/`, gồm các trang theo vai trò, JavaScript, CSS và assets.
+
+Trang `/login.html` là cổng đăng nhập duy nhất. URL cũ `/admin/login.html` chuyển tiếp tới trang này. Các route Staff chưa có API nghiệp vụ hiển thị trạng thái chưa có dữ liệu, không dùng dữ liệu mẫu.
 
 ---
 
-## 5. Chuyển Đổi Sang Kết Nối Backend Spring Boot REST API
-Trong file `.env`:
-```env
-# Đổi thành false khi backend Spring Boot đã chạy
-VITE_USE_MOCK=false
-
-# Địa chỉ Spring Boot REST API
-VITE_API_BASE_URL=http://localhost:8080/api
-```
-Khi `VITE_USE_MOCK=false`, ứng dụng tự động chuyển toàn bộ request sang gọi REST API qua Axios Client kèm Bearer Token trong header `Authorization`.
+## 5. Cấu hình Backend REST API
+Địa chỉ backend mặc định được chọn trong `js/config/apiConfig.js` theo hostname. `js/services/apiClient.js` gửi token đang lưu trong trình duyệt qua header `Authorization: Bearer ...`. Các biến trong `.env.example` là ví dụ; máy chủ tĩnh hiện tại không tự nạp file `.env`.

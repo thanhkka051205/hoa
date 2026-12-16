@@ -3,7 +3,7 @@
  * Nguyên tắc: Zero Runtime Mock Data & 100% SRS Field Compliance (DEC-008 / TASK-032)
  */
 import { CORE_CATEGORIES } from '../models/srsSchemas.js';
-import { removeVietnameseTones } from '../core/format.js';
+import { removeVietnameseTones } from '../utils/format.js';
 import { API_CONFIG } from '../config/apiConfig.js';
 import { apiClient } from './apiClient.js';
 import { toCategory, toProduct, fromProduct } from './adapters.js';
@@ -131,10 +131,14 @@ export const mockService = {
         });
 
     const body = res?.data || res;
+    const pageData = body?.data || body;
+    const pageMeta = pageData?.meta || pageData;
 
-    const list = Array.isArray(body)
-      ? body
-      : (body?.content || body?.items || []);
+    const list = Array.isArray(pageData)
+      ? pageData
+      : [pageData?.result, pageData?.content, pageData?.items].find(
+          Array.isArray
+        ) || [];
 
     const allItems = list
       .map(dto => toProduct(dto))
@@ -148,12 +152,24 @@ export const mockService = {
       items,
       total: query.includeHidden
         ? allItems.length
-        : Number(body?.totalElements ?? body?.total ?? items.length),
+        : Number(
+            pageMeta?.totalElements ??
+              pageMeta?.total ??
+              body?.totalElements ??
+              body?.total ??
+              items.length
+          ),
       page,
       limit,
       totalPages: query.includeHidden
         ? Math.max(1, Math.ceil(allItems.length / limit))
-        : Number(body?.totalPages ?? body?.pages ?? 1)
+        : Number(
+            pageMeta?.totalPages ??
+              pageMeta?.pages ??
+              body?.totalPages ??
+              body?.pages ??
+              1
+          )
     };
   },
 
@@ -562,7 +578,7 @@ export const mockService = {
       throw new Error('Vui lòng điền đầy đủ các trường thông tin bắt buộc.');
     }
     if (password.length < 8) {
-      throw new Error('Mật khẩu bắt buộc phải có tối thiểu 8 ký ');
+      throw new Error('Mật khẩu bắt buộc phải có tối thiểu 8 ký tự');
     }
     const users = getStorage(STORAGE_KEYS.USERS, []);
     const cleanEmail = email.trim().toLowerCase();

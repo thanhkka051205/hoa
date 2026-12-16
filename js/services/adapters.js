@@ -422,18 +422,14 @@ export function unwrapPaginated(raw, mapperFn = (x) => x) {
     return { items: [], meta: { page: 1, pageSize: 12, pages: 1, total: 0 } };
   }
 
-  if (
-    body &&
-    typeof body === "object" &&
-    Array.isArray(body.result) &&
-    body.meta
-  ) {
+  if (body && typeof body === "object" && Array.isArray(body.result)) {
+    const meta = body.meta || {};
     const {
       page = 1,
       pageSize = body.result.length || 12,
-      pages = 1,
-      total = body.result.length,
-    } = body.meta;
+      pages = meta.totalPages ?? 1,
+      total = meta.total ?? body.result.length,
+    } = meta;
     const items = body.result.map(mapperFn);
     return {
       items,

@@ -25,6 +25,43 @@ test('Nghiệp vụ Mock Service LocalStorage', async (t) => {
     assert.ok(res.items.every(p => p.categoryId === 1 || p.categoryId === 6 || p.categoryId === 7));
   });
 
+  await t.test('Giữ tổng số và số trang từ response phân trang của backend', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      assert.match(url, /current=1&pageSize=12/);
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify({
+            statusCode: 200,
+            data: {
+              meta: { page: 1, pageSize: 12, pages: 5, total: 50 },
+              result: [
+                {
+                  productId: 901,
+                  name: 'Sản phẩm kiểm tra',
+                  categoryId: 1,
+                  price: 1000000,
+                  isVisible: true
+                }
+              ]
+            }
+          });
+        }
+      };
+    };
+
+    try {
+      const res = await mockService.getProducts({ page: 1, limit: 12 });
+      assert.equal(res.items.length, 1);
+      assert.equal(res.total, 50);
+      assert.equal(res.totalPages, 5);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   await t.test('Lọc sản phẩm theo thương hiệu và khoảng giá', async () => {
     const res = await mockService.getProducts({ brand: 'Samsung', minPrice: 5000000 });
     assert.ok(res.items.length > 0);
