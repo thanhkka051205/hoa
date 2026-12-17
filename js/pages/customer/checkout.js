@@ -1,7 +1,7 @@
 /**
 - Script trang Thanh Toán (checkout.html)
 - Tuân thủ UI-05 (bắt buộc *, lỗi tiếng Việt nội dòng dưới input)
-- Tiện ích 1-Click sao chép STK / Cú pháp chuyển khoản VietQR cho mobile & desktop
+- Phương thức thanh toán: COD (đã loại bỏ VietQR)
  */
 import { mountHeader } from "../../components/shared/header.js";
 import { mountFooter } from "../../components/shared/footer.js";
@@ -16,11 +16,10 @@ import { applyVoucherCode, openVoucherPicker } from "../../components/customer/v
 import {
   showFieldError,
   clearFieldError,
-  copyToClipboard,
 } from "../../utils/validate.js";
 import { API_BASE_URL, apiClient } from "../../services/apiClient.js";
 
-let paymentMethod = "COD"; // 'COD' | 'VIETQR'
+const paymentMethod = "COD";
 const CHECKOUT_SELECTION_KEY = "ph_selected_cart_item_ids";
 const APPLIED_VOUCHER_KEY = "ph_applied_checkout_voucher";
 let savedAddresses = [];
@@ -43,6 +42,20 @@ function unwrapList(res) {
   if (Array.isArray(data)) return data;
   if (Array.isArray(data?.content)) return data.content;
   return [];
+}
+
+function normalizeAddress(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const addressId = raw.addressId ?? raw.id;
+  if (addressId === undefined || addressId === null || addressId === "") return null;
+  return {
+    ...raw,
+    addressId,
+    receiverName: raw.receiverName || raw.fullName || "",
+    receiverPhone: raw.receiverPhone || raw.phone || "",
+    addressDetail: raw.addressDetail || raw.address || "",
+    isDefault: Boolean(raw.isDefault),
+  };
 }
 
 function getCartSelectionKey(item) {
@@ -105,8 +118,14 @@ export async function initCheckoutPage() {
     address: user?.address || "",
   };
   try {
-    savedAddresses = unwrapList(await apiClient.getMyAddresses());
-    const defaultAddress = savedAddresses.find((address) => address.isDefault);
+    savedAddresses = unwrapList(await apiClient.getMyAddresses())
+      .map(normalizeAddress)
+      .filter(Boolean)
+      .sort((left, right) => {
+        if (left.isDefault !== right.isDefault) return left.isDefault ? -1 : 1;
+        return Number(right.addressId) - Number(left.addressId);
+      });
+    const defaultAddress = savedAddresses.find((address) => address.isDefault) || savedAddresses[0];
     selectedAddressId = defaultAddress ? String(defaultAddress.addressId) : "new";
     saveAddressForLater = savedAddresses.length === 0;
   } catch (error) {
@@ -161,8 +180,6 @@ function renderCheckout() {
   const valEmail = curEmail !== undefined ? curEmail : user?.email || "";
   const valAddr = selectedAddress?.addressDetail ?? (curAddr !== undefined ? curAddr : manualAddressDraft.address || user?.address || "");
   const valNotes = curNotes !== undefined ? curNotes : "";
-
-  const transferContent = `DIENMAY ${valPhone ? valPhone.slice(-4) : user?.phone ? user.phone.slice(-4) : "PHAHANG"}`;
 
   container.innerHTML = `
     <div class="space-y-6 pb-16 max-w-5xl mx-auto">
@@ -253,6 +270,7 @@ function renderCheckout() {
                   id="checkout-address"
                   value="${esc(valAddr)}"
                   placeholder="Ví dụ: Số 25, ngõ 8, đường Đình Xuyên, Gia Lâm, Hà Nội"
+                  autocomplete="off"
                   class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden"
                   ${isManualAddress ? "" : "readonly"}
                   required
@@ -277,7 +295,7 @@ function renderCheckout() {
             </div>
           </div>
 
-          <!-- Khối 2: Phương thức thanh toán (COD vs VietQR) -->
+          <!-- Khối 2: Phương thức thanh toán (COD) -->
           <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
             <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
               <i data-lucide="credit-card" class="w-4 h-4 text-[#DC2626]"></i>
@@ -285,9 +303,9 @@ function renderCheckout() {
             </h3>
 
             <div class="space-y-3 text-xs">
-              <!-- Lựa chọn 1: COD -->
-              <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${paymentMethod === "COD" ? "border-[#DC2626] bg-red-50/50" : "border-slate-200 hover:bg-slate-50"}">
-                <input type="radio" name="payment-method" value="COD" ${paymentMethod === "COD" ? "checked" : ""} class="mt-0.5 text-[#DC2626] focus:ring-[#DC2626]" />
+              <!-- Lựa chọn: COD -->
+              <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#DC2626] bg-red-50/50 cursor-pointer transition-all">
+                <input type="radio" name="payment-method" value="COD" checked class="mt-0.5 text-[#DC2626] focus:ring-[#DC2626]" />
                 <div>
                   <div class="font-bold text-slate-900 flex items-center gap-2">
                     <span>Thanh toán khi nhận hàng & Lắp đặt (COD)</span>
@@ -298,92 +316,7 @@ function renderCheckout() {
                   </p>
                 </div>
               </label>
-
-              <!-- Lựa chọn 2: VietQR Chuyển khoản ngân hàng -->
-              <label class="flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${paymentMethod === "VIETQR" ? "border-[#DC2626] bg-red-50/50" : "border-slate-200 hover:bg-slate-50"}">
-                <input type="radio" name="payment-method" value="VIETQR" ${paymentMethod === "VIETQR" ? "checked" : ""} class="mt-0.5 text-[#DC2626] focus:ring-[#DC2626]" />
-                <div>
-                  <div class="font-bold text-slate-900 flex items-center gap-2">
-                    <span>Chuyển khoản trực tuyến qua mã VietQR</span>
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">Quét mã 24/7</span>
-                  </div>
-                  <p class="text-slate-500 text-[11px] mt-0.5">
-                    Quét mã QR bằng ứng dụng ngân hàng bất kỳ (MB, Vietcombank, Techcombank, BIDV...).
-                  </p>
-                </div>
-              </label>
             </div>
-
-            <!-- Khung quét mã VietQR tự động khi chọn VIETQR -->
-            ${
-              paymentMethod === "VIETQR"
-                ? `
-              <div class="mt-4 p-4 rounded-xl bg-amber-50/60 border border-amber-200 space-y-3 animate-in fade-in duration-200">
-                <div class="flex items-center justify-between text-xs font-bold text-amber-900">
-                  <div class="flex items-center gap-2">
-                    <i data-lucide="qr-code" class="w-4 h-4 text-amber-700"></i>
-                    <span>Thông Tin Chuyển Khoản Showroom Pha Hằng</span>
-                  </div>
-                  <span class="text-[11px] text-amber-700 bg-amber-100/80 px-2 py-0.5 rounded">Tự động nhận diện</span>
-                </div>
-
-                <div class="flex flex-col sm:flex-row items-center gap-4 bg-white p-3.5 rounded-xl border border-amber-100">
-                  <div class="w-36 h-36 bg-white p-1 rounded-lg border border-slate-200 shrink-0 shadow-xs flex items-center justify-center">
-                    <img
-                      src="https://img.vietqr.io/image/MB-0988123456-compact2.png?amount=${finalTotal}&addInfo=${encodeURIComponent(transferContent)}&accountName=DIEN%20MAY%20PHA%20HANG"
-                      alt="Mã VietQR Thanh Toán"
-                      class="w-full h-full object-contain"
-                    />
-                  </div>
-
-                  <div class="space-y-1.5 text-xs text-slate-700 font-medium flex-1 w-full">
-                    <div class="flex items-center justify-between">
-                      <span>Ngân hàng: <strong class="text-slate-900">MB Bank (Quân Đội)</strong></span>
-                    </div>
-
-                    <div class="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg border border-slate-200">
-                      <span>Số tài khoản: <strong class="text-[#DC2626] font-mono text-sm">0988 123 456</strong></span>
-                      <button
-                        type="button"
-                        id="btn-copy-stk"
-                        class="px-2 py-1 rounded bg-slate-200 hover:bg-[#DC2626] hover:text-white text-[11px] font-bold text-slate-700 transition-colors cursor-pointer flex items-center gap-1"
-                      >
-                        <i data-lucide="copy" class="w-3 h-3"></i>
-                        <span>Sao chép</span>
-                      </button>
-                    </div>
-
-                    <p><span class="text-slate-500">Chủ tài khoản:</span> <strong class="text-slate-900 uppercase">CỬA HÀNG ĐIỆN MÁY PHA HẰNG</strong></p>
-
-                    <div class="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg border border-slate-200">
-                      <span>Số tiền: <strong class="text-[#DC2626] font-mono font-bold">${formatVND(finalTotal)}</strong></span>
-                      <button
-                        type="button"
-                        id="btn-copy-amount"
-                        class="px-2 py-1 rounded bg-slate-200 hover:bg-[#DC2626] hover:text-white text-[11px] font-bold text-slate-700 transition-colors cursor-pointer flex items-center gap-1"
-                      >
-                        <i data-lucide="copy" class="w-3 h-3"></i>
-                        <span>Sao chép</span>
-                      </button>
-                    </div>
-
-                    <div class="flex items-center justify-between p-1.5 bg-slate-50 rounded-lg border border-slate-200">
-                      <span>Nội dung CK: <strong class="font-mono text-slate-900">${esc(transferContent)}</strong></span>
-                      <button
-                        type="button"
-                        id="btn-copy-syntax"
-                        class="px-2 py-1 rounded bg-slate-200 hover:bg-[#DC2626] hover:text-white text-[11px] font-bold text-slate-700 transition-colors cursor-pointer flex items-center gap-1"
-                      >
-                        <i data-lucide="copy" class="w-3 h-3"></i>
-                        <span>Sao chép</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            `
-                : ""
-            }
           </div>
         </div>
 
@@ -485,7 +418,7 @@ function renderCheckout() {
     </div>
   `;
 
-  bindCheckoutEvents(finalTotal, transferContent);
+  bindCheckoutEvents();
   window.lucide?.createIcons();
 }
 
@@ -528,7 +461,7 @@ function installLeaveConfirmation() {
   });
 }
 
-function bindCheckoutEvents(finalTotal, transferContent) {
+function bindCheckoutEvents() {
   const savedAddressSelect = document.getElementById("checkout-saved-address");
   savedAddressSelect?.addEventListener("change", () => {
     if (selectedAddressId === "new") {
@@ -544,35 +477,6 @@ function bindCheckoutEvents(finalTotal, transferContent) {
 
   document.getElementById("checkout-save-address")?.addEventListener("change", (event) => {
     saveAddressForLater = event.target.checked;
-  });
-
-  // 1. Radio đổi phương thức thanh toán
-  const radios = document.querySelectorAll('input[name="payment-method"]');
-  radios.forEach((r) => {
-    r.onchange = () => {
-      paymentMethod = r.value;
-      renderCheckout();
-    };
-  });
-
-  // 2. Click nút copy VietQR
-  document.getElementById("btn-copy-stk")?.addEventListener("click", () => {
-    copyToClipboard(
-      "0988123456",
-      "Đã sao chép Số tài khoản MB Bank (0988 123 456)!",
-    );
-  });
-  document.getElementById("btn-copy-amount")?.addEventListener("click", () => {
-    copyToClipboard(
-      String(finalTotal),
-      `Đã sao chép số tiền: ${formatVND(finalTotal)}!`,
-    );
-  });
-  document.getElementById("btn-copy-syntax")?.addEventListener("click", () => {
-    copyToClipboard(
-      transferContent,
-      `Đã sao chép cú pháp: ${transferContent}!`,
-    );
   });
 
   // Xóa lỗi khi gõ vào các ô input.

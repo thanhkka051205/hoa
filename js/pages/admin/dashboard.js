@@ -1,8 +1,8 @@
-import { mountAdminLayout } from '../../components/admin/adminLayout.js';
-import { apiClient } from '../../services/apiClient.js';
-import { unwrapRestResponse } from '../../services/adapters.js';
-import { formatVND } from '../../utils/format.js';
-import { esc } from '../../utils/dom.js';
+import { mountAdminLayout } from "../../components/admin/adminLayout.js";
+import { apiClient } from "../../services/apiClient.js";
+import { unwrapRestResponse } from "../../services/adapters.js";
+import { formatVND } from "../../utils/format.js";
+import { esc } from "../../utils/dom.js";
 
 function extractList(res) {
   if (!res) return [];
@@ -14,7 +14,9 @@ function extractList(res) {
 }
 
 function buildStatsFromOrdersAndProducts(orders = [], products = []) {
-  const validOrders = orders.filter(o => String(o?.status || '').toLowerCase() !== 'cancelled');
+  const validOrders = orders.filter(
+    (o) => String(o?.status || "").toLowerCase() !== "cancelled",
+  );
   const totalOrders = orders.length;
 
   const revenueMonth = validOrders.reduce((sum, o) => {
@@ -22,14 +24,16 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
     return sum + (Number.isFinite(amount) ? amount : 0);
   }, 0);
 
-  const avgOrderValue = validOrders.length > 0
-    ? Math.round(revenueMonth / validOrders.length)
-    : 0;
+  const avgOrderValue =
+    validOrders.length > 0 ? Math.round(revenueMonth / validOrders.length) : 0;
 
   // Tổng tồn kho thật từ variants hoặc stockQty của sản phẩm
   const totalStock = products.reduce((sum, p) => {
     if (Array.isArray(p?.variants) && p.variants.length > 0) {
-      const vSum = p.variants.reduce((vs, v) => vs + Number(v?.stockQty ?? v?.stock_qty ?? 0), 0);
+      const vSum = p.variants.reduce(
+        (vs, v) => vs + Number(v?.stockQty ?? v?.stock_qty ?? 0),
+        0,
+      );
       return sum + vSum;
     }
     return sum + Number(p?.stockQty ?? p?.stock_qty ?? p?.quantity ?? 0);
@@ -43,21 +47,29 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
     const items = Array.isArray(order?.items) ? order.items : [];
     for (const item of items) {
       const qty = Number(item?.quantity ?? 0) || 0;
-      const unitPrice = Number(item?.unitPrice ?? item?.unit_price ?? item?.price ?? 0) || 0;
+      const unitPrice =
+        Number(item?.unitPrice ?? item?.unit_price ?? item?.price ?? 0) || 0;
       const lineTotal = Number(item?.subtotal ?? unitPrice * qty) || 0;
 
-      const catName = item?.categoryName ?? item?.category?.name ?? 'Khác';
-      const curCat = categoryMap.get(catName) || { name: catName, sold: 0, revenue: 0 };
+      const catName = item?.categoryName ?? item?.category?.name ?? "Khác";
+      const curCat = categoryMap.get(catName) || {
+        name: catName,
+        sold: 0,
+        revenue: 0,
+      };
       curCat.sold += qty;
       curCat.revenue += lineTotal;
       categoryMap.set(catName, curCat);
 
-      const prodName = item?.productName ?? item?.product?.name ?? `Sản phẩm #${item?.productId ?? ''}`;
+      const prodName =
+        item?.productName ??
+        item?.product?.name ??
+        `Sản phẩm #${item?.productId ?? ""}`;
       const curProd = productMap.get(prodName) || {
         name: prodName,
         categoryName: catName,
         sold: 0,
-        revenue: 0
+        revenue: 0,
       };
       curProd.sold += qty;
       curProd.revenue += lineTotal;
@@ -67,10 +79,10 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
 
   const categoryStats = Array.from(categoryMap.values())
     .sort((a, b) => b.revenue - a.revenue)
-    .map(c => ({
+    .map((c) => ({
       name: c.name,
       soldText: `${c.sold} sản phẩm`,
-      revenue: c.revenue
+      revenue: c.revenue,
     }));
 
   const topProducts = Array.from(productMap.values())
@@ -81,7 +93,7 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
       name: p.name,
       categoryName: p.categoryName,
       sold: p.sold,
-      revenue: p.revenue
+      revenue: p.revenue,
     }));
 
   return {
@@ -90,7 +102,7 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
     avgOrderValue,
     totalStock,
     categoryStats,
-    topProducts
+    topProducts,
   };
 }
 
@@ -98,39 +110,49 @@ async function loadRealDashboardStats() {
   try {
     const res = await apiClient.getDashboardStats();
     const data = unwrapRestResponse ? unwrapRestResponse(res) : res;
-    if (data && typeof data === 'object') {
+    if (data && typeof data === "object") {
       return {
         revenueMonth: Number(data.revenueMonth ?? data.monthlyRevenue ?? 0),
         totalOrders: Number(data.totalOrders ?? data.orderCount ?? 0),
         avgOrderValue: Number(data.avgOrderValue ?? 0),
         totalStock: Number(data.totalStock ?? data.stockCount ?? 0),
-        categoryStats: Array.isArray(data.categoryStats) ? data.categoryStats : [],
-        topProducts: Array.isArray(data.topProducts) ? data.topProducts : []
+        categoryStats: Array.isArray(data.categoryStats)
+          ? data.categoryStats
+          : [],
+        topProducts: Array.isArray(data.topProducts) ? data.topProducts : [],
       };
     }
   } catch (err) {
-    // Nếu chưa có endpoint /dashboard/stats (404) thì tính trực tiếp từ orders + products thật
     if (err?.status !== 404) {
-      console.warn('Fallback tính dashboard từ orders/products:', err?.message || err);
+      console.warn(
+        "Fallback tính dashboard từ orders/products:",
+        err?.message || err,
+      );
     }
   }
 
   const [ordersRes, productsRes] = await Promise.allSettled([
-    apiClient.getOrders ? apiClient.getOrders({ current: 1, pageSize: 200 }) : Promise.resolve([]),
-    apiClient.getProducts ? apiClient.getProducts({ current: 1, pageSize: 200 }) : Promise.resolve([])
+    apiClient.getOrders
+      ? apiClient.getOrders({ current: 1, pageSize: 25 })
+      : Promise.resolve([]),
+    apiClient.getProducts
+      ? apiClient.getProducts({ current: 1, pageSize: 25 })
+      : Promise.resolve([]),
   ]);
 
-  const orders = ordersRes.status === 'fulfilled' ? extractList(ordersRes.value) : [];
-  const products = productsRes.status === 'fulfilled' ? extractList(productsRes.value) : [];
+  const orders =
+    ordersRes.status === "fulfilled" ? extractList(ordersRes.value) : [];
+  const products =
+    productsRes.status === "fulfilled" ? extractList(productsRes.value) : [];
 
   return buildStatsFromOrdersAndProducts(orders, products);
 }
 
 export async function initDashboardPage() {
-  const allowed = mountAdminLayout('dashboard');
+  const allowed = mountAdminLayout("dashboard");
   if (!allowed) return;
 
-  const content = document.getElementById('dashboard-content');
+  const content = document.getElementById("dashboard-content");
   if (!content) return;
 
   const stats = await loadRealDashboardStats();
@@ -237,15 +259,20 @@ export async function initDashboardPage() {
             <span class="col-span-3 text-center">Đã Bán</span>
             <span class="col-span-4 text-right">Doanh Thu</span>
           </div>
-          ${stats.categoryStats.length > 0
-            ? stats.categoryStats.map(c => `
+          ${
+            stats.categoryStats.length > 0
+              ? stats.categoryStats
+                  .map(
+                    (c) => `
                 <div class="grid grid-cols-12 p-3 items-center">
                   <span class="col-span-5 font-bold text-slate-900">${esc(c.name)}</span>
                   <span class="col-span-3 text-center font-mono font-semibold">${esc(c.soldText || `${c.sold ?? 0} sản phẩm`)}</span>
                   <span class="col-span-4 text-right font-mono font-black text-[#DC2626]">${formatVND(c.revenue)}</span>
                 </div>
-              `).join('')
-            : `<div class="p-6 text-center text-slate-400">Chưa có dữ liệu doanh thu theo ngành hàng từ BE.</div>`
+              `,
+                  )
+                  .join("")
+              : `<div class="p-6 text-center text-slate-400">Chưa có dữ liệu doanh thu theo ngành hàng từ BE.</div>`
           }
         </div>
       </div>
@@ -257,8 +284,11 @@ export async function initDashboardPage() {
         </h3>
 
         <div class="space-y-3 text-xs">
-          ${stats.topProducts.length > 0
-            ? stats.topProducts.map(p => `
+          ${
+            stats.topProducts.length > 0
+              ? stats.topProducts
+                  .map(
+                    (p) => `
                 <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-100 hover:bg-slate-50 transition-colors">
                   <div class="flex items-center gap-3 min-w-0">
                     <span class="w-6 h-6 rounded-lg font-mono font-black text-xs flex items-center justify-center shrink-0 bg-slate-100 text-slate-700">
@@ -271,8 +301,10 @@ export async function initDashboardPage() {
                   </div>
                   <span class="font-mono font-bold text-slate-900 text-right shrink-0">${formatVND(p.revenue)}</span>
                 </div>
-              `).join('')
-            : `<div class="p-6 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">Chưa có dữ liệu sản phẩm bán chạy từ BE.</div>`
+              `,
+                  )
+                  .join("")
+              : `<div class="p-6 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">Chưa có dữ liệu sản phẩm bán chạy từ BE.</div>`
           }
         </div>
       </div>

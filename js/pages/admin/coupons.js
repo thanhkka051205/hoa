@@ -49,7 +49,7 @@ export async function initAdminCouponsPage() {
 
 async function loadCoupons() {
   try {
-    const res = await apiClient.getCoupons({ current: 1, pageSize: 100 });
+    const res = await apiClient.getCoupons({ current: 1, pageSize: 25 });
     const list = unwrapList(res);
     coupons = list.map(toCoupon).filter(Boolean);
     loadError = "";

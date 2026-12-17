@@ -21,7 +21,7 @@ export async function initAdminWarrantiesPage() {
 
 async function loadWarranties() {
   try {
-    const res = await apiClient.getWarranties({ current: 1, pageSize: 100 });
+    const res = await apiClient.getWarranties({ current: 1, pageSize: 25 });
     const list = Array.isArray(res)
       ? res
       : res?.data || res?.result || res?.content || res?.items || [];

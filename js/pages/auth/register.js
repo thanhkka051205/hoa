@@ -1,7 +1,7 @@
-import { renderHeader } from '../../components/shared/header.js?v=11';
-import { renderFooter } from '../../components/shared/footer.js?v=11';
-import { showToast } from '../../components/shared/toast.js?v=11';
-import { apiClient } from '../../services/apiClient.js?v=11';
+import { renderHeader } from "../../components/shared/header.js?v=11";
+import { renderFooter } from "../../components/shared/footer.js?v=11";
+import { showToast } from "../../components/shared/toast.js?v=11";
+import { apiClient } from "../../services/apiClient.js?v=11";
 
 renderHeader();
 renderFooter();
@@ -11,8 +11,8 @@ const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="
 
 function renderRegisterPage() {
   const container =
-    document.getElementById('app-register') ||
-    document.querySelector('main') ||
+    document.getElementById("app-register") ||
+    document.querySelector("main") ||
     document.body;
 
   container.innerHTML = `
@@ -58,7 +58,7 @@ function renderRegisterPage() {
               type="email"
               id="reg-email"
               name="email"
-              placeholder="nhapemail@gmail.com"
+              placeholder="email@example.com"
               style="width:100%;height:42px;padding:0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
             />
             <div id="err-reg-email" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
@@ -154,113 +154,128 @@ function setRegError(field, message) {
   if (!input || !errEl) return;
 
   if (message) {
-    input.style.borderColor = '#dc2626';
-    input.style.background = '#fef2f2';
+    input.style.borderColor = "#dc2626";
+    input.style.background = "#fef2f2";
     errEl.textContent = message;
-    errEl.style.display = 'block';
+    errEl.style.display = "block";
   } else {
-    input.style.borderColor = '#cbd5e1';
-    input.style.background = '#ffffff';
-    errEl.textContent = '';
-    errEl.style.display = 'none';
+    input.style.borderColor = "#cbd5e1";
+    input.style.background = "#ffffff";
+    errEl.textContent = "";
+    errEl.style.display = "none";
   }
 }
 
 function setRegGeneralError(message) {
-  const box = document.getElementById('reg-general-error');
+  const box = document.getElementById("reg-general-error");
   if (!box) return;
-  box.textContent = message || '';
-  box.style.display = message ? 'block' : 'none';
+  box.textContent = message || "";
+  box.style.display = message ? "block" : "none";
 }
 
 function bindRegisterEvents() {
-  const form = document.getElementById('ph-register-form');
-  const submitBtn = document.getElementById('reg-submit-btn');
+  const form = document.getElementById("ph-register-form");
+  const submitBtn = document.getElementById("reg-submit-btn");
 
-  ['fullName', 'email', 'phone', 'password', 'confirmPassword'].forEach((field) => {
-    document.getElementById(`reg-${field}`)?.addEventListener('input', () => {
-      setRegError(field, '');
-      setRegGeneralError('');
-    });
-  });
+  ["fullName", "email", "phone", "password", "confirmPassword"].forEach(
+    (field) => {
+      document.getElementById(`reg-${field}`)?.addEventListener("input", () => {
+        setRegError(field, "");
+        setRegGeneralError("");
+      });
+    },
+  );
 
-  document.querySelectorAll('[data-toggle-pwd]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const targetId = btn.getAttribute('data-toggle-pwd');
+  document.querySelectorAll("[data-toggle-pwd]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-toggle-pwd");
       const input = document.getElementById(targetId);
       if (!input) return;
-      const isPwd = input.type === 'password';
-      input.type = isPwd ? 'text' : 'password';
+      const isPwd = input.type === "password";
+      input.type = isPwd ? "text" : "password";
       btn.innerHTML = isPwd ? EYE_OFF_SVG : EYE_OPEN_SVG;
     });
   });
 
-  form?.addEventListener('submit', async (e) => {
+  form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    ['fullName', 'email', 'phone', 'password', 'confirmPassword'].forEach((f) => setRegError(f, ''));
-    setRegGeneralError('');
+    ["fullName", "email", "phone", "password", "confirmPassword"].forEach((f) =>
+      setRegError(f, ""),
+    );
+    setRegGeneralError("");
 
-    const fullName = (document.getElementById('reg-fullName')?.value || '').trim();
-    const email = (document.getElementById('reg-email')?.value || '').trim();
-    const phone = (document.getElementById('reg-phone')?.value || '').trim();
-    const password = document.getElementById('reg-password')?.value || '';
-    const confirmPassword = document.getElementById('reg-confirmPassword')?.value || '';
+    const fullName = (
+      document.getElementById("reg-fullName")?.value || ""
+    ).trim();
+    const email = (document.getElementById("reg-email")?.value || "").trim();
+    const phone = (document.getElementById("reg-phone")?.value || "").trim();
+    const password = document.getElementById("reg-password")?.value || "";
+    const confirmPassword =
+      document.getElementById("reg-confirmPassword")?.value || "";
 
     let hasError = false;
     if (!fullName) {
-      setRegError('fullName', 'Vui lòng nhập họ và tên');
+      setRegError("fullName", "Vui lòng nhập họ và tên");
       hasError = true;
     }
     if (!email) {
-      setRegError('email', 'Vui lòng nhập email');
+      setRegError("email", "Vui lòng nhập email");
       hasError = true;
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setRegError('email', 'Email không đúng định dạng');
+      setRegError("email", "Email không đúng định dạng");
       hasError = true;
     }
     if (!phone) {
-      setRegError('phone', 'Vui lòng nhập số điện thoại');
+      setRegError("phone", "Vui lòng nhập số điện thoại");
       hasError = true;
-    } else if (!/^(0|\+84)[0-9]{9,10}$/.test(phone.replace(/\s+/g, ''))) {
-      setRegError('phone', 'Số điện thoại không hợp lệ');
+    } else if (!/^(0|\+84)[0-9]{9,10}$/.test(phone.replace(/\s+/g, ""))) {
+      setRegError("phone", "Số điện thoại không hợp lệ");
       hasError = true;
     }
     if (!password) {
-      setRegError('password', 'Vui lòng nhập mật khẩu');
+      setRegError("password", "Vui lòng nhập mật khẩu");
       hasError = true;
     } else if (password.length < 6) {
-      setRegError('password', 'Mật khẩu tối thiểu 6 ký tự');
+      setRegError("password", "Mật khẩu tối thiểu 6 ký tự");
       hasError = true;
     }
     if (confirmPassword !== password) {
-      setRegError('confirmPassword', 'Mật khẩu xác nhận không khớp');
+      setRegError("confirmPassword", "Mật khẩu xác nhận không khớp");
       hasError = true;
     }
     if (hasError) return;
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Đang đăng ký...';
+    submitBtn.textContent = "Đang đăng ký...";
 
     try {
-      await apiClient.post('/auth/register', { fullName, email, phone, password });
-      showToast('Đăng ký thành công! Vui lòng đăng nhập.', 'success');
+      await apiClient.post("/auth/register", {
+        fullName,
+        email,
+        phone,
+        password,
+      });
+      showToast("Đăng ký thành công! Vui lòng đăng nhập.", "success");
       setTimeout(() => {
-        window.location.href = './login.html';
+        window.location.href = "./login.html";
       }, 600);
     } catch (err) {
-      const msg = err?.data?.message || err?.message || '';
+      const msg = err?.data?.message || err?.message || "";
       if (!err?.status) {
-        setRegGeneralError('Không thể kết nối máy chủ Backend.');
-      } else if (msg.toLowerCase().includes('email')) {
-        setRegError('email', msg);
-      } else if (msg.toLowerCase().includes('phone') || msg.toLowerCase().includes('điện thoại')) {
-        setRegError('phone', msg);
+        setRegGeneralError("Không thể kết nối máy chủ Backend.");
+      } else if (msg.toLowerCase().includes("email")) {
+        setRegError("email", msg);
+      } else if (
+        msg.toLowerCase().includes("phone") ||
+        msg.toLowerCase().includes("điện thoại")
+      ) {
+        setRegError("phone", msg);
       } else {
-        setRegGeneralError(msg || 'Đăng ký thất bại');
+        setRegGeneralError(msg || "Đăng ký thất bại");
       }
     } finally {
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Đăng ký tài khoản';
+      submitBtn.textContent = "Đăng ký tài khoản";
     }
   });
 }

@@ -11,8 +11,9 @@ export function mountAdminLayout(activeMenu = "dashboard") {
 
   const adminUser = authStore.getUser();
   const isAdmin =
-    String(adminUser?.role || "").toUpperCase().replace(/^ROLE_/, "") ===
-    "ADMIN";
+    String(adminUser?.role || "")
+      .toUpperCase()
+      .replace(/^ROLE_/, "") === "ADMIN";
 
   const sidebarEl = document.getElementById("admin-sidebar");
   const topbarEl = document.getElementById("admin-topbar");
@@ -42,7 +43,7 @@ export function mountAdminLayout(activeMenu = "dashboard") {
       },
       {
         id: "warranties",
-        name: "Tra Cứu Bảo Hành",
+        name: "Bảo Hành",
         path: "/admin/warranties.html",
         icon: "shield-check",
         adminOnly: false,
@@ -56,7 +57,7 @@ export function mountAdminLayout(activeMenu = "dashboard") {
       },
       {
         id: "users",
-        name: "Tài Khoản & Phân Quyền",
+        name: "Quản Lý Tài Khoản",
         path: "/admin/users.html",
         icon: "users",
         adminOnly: true,

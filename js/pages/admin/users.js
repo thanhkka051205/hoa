@@ -16,6 +16,21 @@ import { openModal, confirmDialog } from '../../components/shared/modal.js';
 import { toast } from '../../components/shared/toast.js';
 
 let users = [];
+let roleFilter = 'ALL'; // 'ALL' | 'ADMIN' | 'STAFF' | 'CUSTOMER'
+
+function getFilteredUsers() {
+  if (roleFilter === 'ALL') return users;
+  return users.filter(u => String(u?.role || '').trim().toUpperCase() === roleFilter);
+}
+
+function getRoleCounts() {
+  const counts = { ALL: users.length, ADMIN: 0, STAFF: 0, CUSTOMER: 0 };
+  users.forEach(u => {
+    const role = String(u?.role || '').trim().toUpperCase();
+    if (role in counts) counts[role] += 1;
+  });
+  return counts;
+}
 
 function isUsersApiEnabled() {
   return API_CONFIG.DOMAINS?.users !== 'local';
@@ -113,6 +128,15 @@ function renderUsersTable() {
   const content = document.getElementById('users-content');
   if (!content) return;
 
+  const filteredUsers = getFilteredUsers();
+  const counts = getRoleCounts();
+  const filterTabs = [
+    { key: 'ALL', label: 'Tất cả', count: counts.ALL },
+    { key: 'ADMIN', label: 'Quản trị viên', count: counts.ADMIN },
+    { key: 'STAFF', label: 'Nhân viên', count: counts.STAFF },
+    { key: 'CUSTOMER', label: 'Khách hàng', count: counts.CUSTOMER },
+  ];
+
   content.innerHTML = `
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
@@ -136,6 +160,29 @@ function renderUsersTable() {
       </button>
     </div>
 
+    <!-- Bộ lọc vai trò -->
+    <div class="flex flex-wrap items-center gap-2">
+      ${filterTabs.map(tab => {
+        const active = roleFilter === tab.key;
+        return `
+          <button
+            type="button"
+            data-role-filter="${tab.key}"
+            class="btn-role-filter inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+              active
+                ? 'bg-[#DC2626] text-white border-[#DC2626] shadow-xs'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }"
+          >
+            <span>${tab.label}</span>
+            <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
+              active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+            }">${tab.count}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+
     <!-- Bảng danh sách tài khoản -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
@@ -153,13 +200,13 @@ function renderUsersTable() {
           </thead>
           <tbody class="divide-y divide-slate-100">
             ${
-              users.length === 0
+              filteredUsers.length === 0
                 ? `<tr>
                     <td colspan="7" class="p-8 text-center text-slate-400">
-                      Chưa có tài khoản nào trong hệ thống.
+                      ${roleFilter === 'ALL' ? 'Chưa có tài khoản nào trong hệ thống.' : 'Không có tài khoản nào thuộc vai trò này.'}
                     </td>
                   </tr>`
-                : users
+                : filteredUsers
                     .map(u => {
                       const uid = u.id ?? u.userId;
                       const protectedAdmin = isProtectedAdmin(u);
@@ -262,6 +309,14 @@ function renderUsersTable() {
 }
 
 function bindUserEvents() {
+  // 0. Bộ lọc vai trò
+  document.querySelectorAll('.btn-role-filter').forEach(btn => {
+    btn.addEventListener('click', () => {
+      roleFilter = btn.dataset.roleFilter || 'ALL';
+      renderUsersTable();
+    });
+  });
+
   // 1. Đổi vai trò tài khoản
   document.querySelectorAll('.user-role-select').forEach(sel => {
     sel.onchange = async () => {

@@ -1,14 +1,14 @@
-import { authStore } from '../../stores/authStore.js?v=11';
-import { cartStore } from '../../stores/cartStore.js?v=11';
+import { authStore } from "../../stores/authStore.js?v=11";
+import { cartStore } from "../../stores/cartStore.js?v=11";
 
 function ensureBrandFavicon() {
-  if (document.getElementById('ph-brand-favicon')) return;
+  if (document.getElementById("ph-brand-favicon")) return;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#ef4444"/><stop offset="100%" stop-color="#b91c1c"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><rect x="14" y="22" width="36" height="26" rx="4" fill="none" stroke="#ffffff" stroke-width="4"/><polyline points="40 13 32 22 24 13" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="35" r="3" fill="#ffffff"/></svg>`;
-  const link = document.createElement('link');
-  link.id = 'ph-brand-favicon';
-  link.rel = 'icon';
-  link.type = 'image/svg+xml';
-  link.href = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  const link = document.createElement("link");
+  link.id = "ph-brand-favicon";
+  link.rel = "icon";
+  link.type = "image/svg+xml";
+  link.href = "data:image/svg+xml," + encodeURIComponent(svg);
   document.head.appendChild(link);
 }
 
@@ -21,13 +21,16 @@ export function renderHeader(targetOrOptions) {
     ? cartItems.reduce((sum, item) => sum + (Number(item.quantity) || 1), 0)
     : 0;
 
-  const displayName = user?.fullName || user?.name || 'Khách hàng';
-  const displayEmail = user?.email || '';
-  const initial = displayName.trim().charAt(0).toUpperCase() || 'U';
-  const role = String(user?.role || '').toUpperCase().replace(/^ROLE_/, '');
-  const isStaffOrAdmin = role === 'ADMIN' || role === 'STAFF';
-  const dashboardPath = role === 'STAFF' ? '/staff/index.html' : '/admin/index.html';
-  const currentQ = new URLSearchParams(window.location.search).get('q') || '';
+  const displayName = user?.fullName || user?.name || "Khách hàng";
+  const displayEmail = user?.email || "";
+  const initial = displayName.trim().charAt(0).toUpperCase() || "U";
+  const role = String(user?.role || "")
+    .toUpperCase()
+    .replace(/^ROLE_/, "");
+  const isStaffOrAdmin = role === "ADMIN" || role === "STAFF";
+  const dashboardPath =
+    role === "STAFF" ? "/staff/index.html" : "/admin/index.html";
+  const currentQ = new URLSearchParams(window.location.search).get("q") || "";
 
   const html = `
     <header style="position:sticky;top:0;z-index:40;background:#ffffff;border-bottom:1px solid #e2e8f0;box-shadow:0 1px 3px rgba(15,23,42,0.04);">
@@ -55,7 +58,7 @@ export function renderHeader(targetOrOptions) {
             type="text"
             id="header-search-input"
             name="q"
-            value="${currentQ.replace(/"/g, '&quot;')}"
+            value="${currentQ.replace(/"/g, "&quot;")}"
             placeholder="Bạn cần tìm tivi, tủ lạnh, điều hòa..."
             style="width:100%;height:40px;padding:0 42px 0 16px;font-size:14px;color:#0f172a;background:#f8fafc;border:1px solid #cbd5e1;border-radius:999px;outline:none;box-sizing:border-box;"
           />
@@ -89,12 +92,16 @@ export function renderHeader(targetOrOptions) {
                   <div style="font-size:13px;color:#64748b;margin-top:3px;">${displayEmail}</div>
                 </div>
                 <div style="padding:4px 0;">
-                  ${isStaffOrAdmin ? `<a href="${dashboardPath}" style="display:block;padding:10px 16px;font-size:15px;font-weight:600;color:#b45309;text-decoration:none;">${role === 'STAFF' ? 'Trang nhân viên' : 'Trang quản trị'}</a>` : ''}
-                  ${!isStaffOrAdmin ? `
+                  ${isStaffOrAdmin ? `<a href="${dashboardPath}" style="display:block;padding:10px 16px;font-size:15px;font-weight:600;color:#b45309;text-decoration:none;">${role === "STAFF" ? "Trang nhân viên" : "Trang quản trị"}</a>` : ""}
+                  ${
+                    !isStaffOrAdmin
+                      ? `
                     <a href="/customer/profile.html" style="display:block;padding:10px 16px;font-size:15px;color:#334155;text-decoration:none;">Tài khoản của tôi</a>
                     <a href="/customer/my-orders.html" style="display:block;padding:10px 16px;font-size:15px;color:#334155;text-decoration:none;">Đơn hàng của tôi</a>
                     <a href="/customer/vouchers.html" style="display:block;padding:10px 16px;font-size:15px;color:#334155;text-decoration:none;">Ví voucher của tôi</a>
-                  ` : ''}
+                  `
+                      : ""
+                  }
                 </div>
                 <div style="padding-top:4px;border-top:1px solid #f1f5f9;">
                   <button type="button" id="header-logout-btn" style="width:100%;text-align:left;padding:10px 16px;border:none;background:transparent;font-size:15px;font-weight:600;color:#dc2626;cursor:pointer;">Đăng xuất</button>
@@ -114,34 +121,39 @@ export function renderHeader(targetOrOptions) {
   `;
 
   let container =
-    (typeof targetOrOptions === 'string' ? document.querySelector(targetOrOptions) : targetOrOptions) ||
-    document.getElementById('app-header') ||
-    document.getElementById('header') ||
-    document.querySelector('[data-header]');
+    (typeof targetOrOptions === "string"
+      ? document.querySelector(targetOrOptions)
+      : targetOrOptions) ||
+    document.getElementById("app-header") ||
+    document.getElementById("header") ||
+    document.querySelector("[data-header]");
 
   if (!container) {
-    container = document.createElement('div');
-    container.id = 'app-header';
+    container = document.createElement("div");
+    container.id = "app-header";
     document.body.prepend(container);
   }
   container.innerHTML = html;
 
-  const trigger = document.getElementById('user-menu-trigger');
-  const dropdown = document.getElementById('user-menu-dropdown');
+  const trigger = document.getElementById("user-menu-trigger");
+  const dropdown = document.getElementById("user-menu-dropdown");
   if (trigger && dropdown) {
-    trigger.addEventListener('click', (e) => {
+    trigger.addEventListener("click", (e) => {
       e.stopPropagation();
-      dropdown.style.display = dropdown.style.display === 'block' ? 'none' : 'block';
+      dropdown.style.display =
+        dropdown.style.display === "block" ? "none" : "block";
     });
-    document.addEventListener('click', () => {
-      dropdown.style.display = 'none';
+    document.addEventListener("click", () => {
+      dropdown.style.display = "none";
     });
   }
 
-  document.getElementById('header-logout-btn')?.addEventListener('click', () => {
-    authStore?.logout?.();
-    window.location.href = '/login.html';
-  });
+  document
+    .getElementById("header-logout-btn")
+    ?.addEventListener("click", () => {
+      authStore?.logout?.();
+      window.location.href = "/login.html";
+    });
 }
 
 export const mountHeader = renderHeader;

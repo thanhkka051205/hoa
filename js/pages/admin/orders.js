@@ -3,17 +3,17 @@
  * Tái tạo 100% diện mạo và class Tailwind từ OrderListView.vue (commit 1a9e3c2)
  * Bổ sung quy trình gán số seri xuất kho tự động sinh bảo hành điện tử (FR-07.5, Wireframe Hình 13)
  */
-import { mountAdminLayout } from '../../components/admin/adminLayout.js';
-import { apiClient } from '../../services/apiClient.js';
-import { formatVND, formatDate } from '../../utils/format.js';
-import { esc } from '../../utils/dom.js';
-import { openModal } from '../../components/shared/modal.js';
-import { toast } from '../../components/shared/toast.js';
+import { mountAdminLayout } from "../../components/admin/adminLayout.js";
+import { apiClient } from "../../services/apiClient.js";
+import { formatVND, formatDate } from "../../utils/format.js";
+import { esc } from "../../utils/dom.js";
+import { openModal } from "../../components/shared/modal.js";
+import { toast } from "../../components/shared/toast.js";
 
 let orders = [];
 
 export async function initAdminOrdersPage() {
-  const allowed = mountAdminLayout('orders');
+  const allowed = mountAdminLayout("orders");
   if (!allowed) return;
 
   await loadOrders();
@@ -23,7 +23,7 @@ async function loadOrders() {
   try {
     const response = await apiClient.getOrders({
       current: 1,
-      pageSize: 100
+      pageSize: 25,
     });
 
     // Backend Spring Boot trả về Page<OrderResponseDTO>
@@ -36,50 +36,64 @@ async function loadOrders() {
           : [];
 
     // Ánh xạ DTO Backend sang cấu trúc Frontend đang sử dụng
-    orders = orderList.map(o => ({
+    orders = orderList.map((o) => ({
       ...o,
 
       id: o.orderId ?? o.id,
-      orderCode: o.orderCode || '',
-      status: String(o.status || 'pending').toUpperCase(),
+      orderCode: o.orderCode || "",
+      status: String(o.status || "pending").toUpperCase(),
 
-      customerName: o.receiverName || 'Khách hàng',
-      phone: o.receiverPhone || '',
-      address: o.shipAddress || '',
+      customerName: o.receiverName || "Khách hàng",
+      phone: o.receiverPhone || "",
+      address: o.shipAddress || "",
 
       // Backend trả serialNo theo từng sản phẩm
       serialNumber: (o.items || [])
-        .map(item => item.serialNo)
+        .map((item) => item.serialNo)
         .filter(Boolean)
-        .join(', '),
+        .join(", "),
 
       // Backend sử dụng unitPrice thay vì price
-      items: (o.items || []).map(item => ({
+      items: (o.items || []).map((item) => ({
         ...item,
         price: Number(item.unitPrice ?? item.price ?? 0),
         trackSerial: item.trackSerial === true,
-        serialNo: item.serialNo || ''
-      }))
+        serialNo: item.serialNo || "",
+      })),
     }));
 
     renderOrdersTable();
-
   } catch (error) {
-    console.error('Lỗi tải danh sách đơn hàng:', error);
-    toast.error(error.message || 'Không thể tải danh sách đơn hàng.');
+    console.error("Lỗi tải danh sách đơn hàng:", error);
+    toast.error(error.message || "Không thể tải danh sách đơn hàng.");
   }
 }
 
 function renderOrdersTable() {
-  const content = document.getElementById('orders-content');
+  const content = document.getElementById("orders-content");
   if (!content) return;
 
   const statusMeta = {
-    PENDING: { label: 'Chờ xác nhận', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    CONFIRMED: { label: 'Đã xác nhận', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
-    SHIPPING: { label: 'Đang giao & lắp', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-    COMPLETED: { label: 'Đã hoàn tất', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    CANCELLED: { label: 'Đã hủy', color: 'bg-rose-100 text-rose-800 border-rose-200' }
+    PENDING: {
+      label: "Chờ xác nhận",
+      color: "bg-amber-100 text-amber-800 border-amber-200",
+    },
+    CONFIRMED: {
+      label: "Đã xác nhận",
+      color: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    },
+    SHIPPING: {
+      label: "Đang giao & lắp",
+      color: "bg-blue-100 text-blue-800 border-blue-200",
+    },
+    COMPLETED: {
+      label: "Đã hoàn tất",
+      color: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    },
+    CANCELLED: {
+      label: "Đã hủy",
+      color: "bg-rose-100 text-rose-800 border-rose-200",
+    },
   };
 
   content.innerHTML = `
@@ -124,40 +138,41 @@ function renderOrdersTable() {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${orders.map(o => {
-              const meta = statusMeta[o.status] || statusMeta.PENDING;
-              return `
+            ${orders
+              .map((o) => {
+                const meta = statusMeta[o.status] || statusMeta.PENDING;
+                return `
                 <tr class="hover:bg-slate-50/60 transition-colors">
                   <td class="p-3.5 font-mono font-bold text-[#DC2626]">
                     ${esc(o.orderCode || `DH${o.id}`)}
                   </td>
                   <td class="p-3.5">
-                    <p class="font-bold text-slate-900">${esc(o.customerName || o.receiverName || 'Khách hàng')}</p>
-                    <p class="text-slate-400 font-mono text-[11px]">${esc(o.phone || o.receiverPhone || '')}</p>
+                    <p class="font-bold text-slate-900">${esc(o.customerName || o.receiverName || "Khách hàng")}</p>
+                    <p class="text-slate-400 font-mono text-[11px]">${esc(o.phone || o.receiverPhone || "")}</p>
                   </td>
-                  <td class="p-3.5 text-slate-600 max-w-[200px] truncate" title="${esc(o.address || o.shipAddress || '')}">
-                    ${esc(o.address || o.shipAddress || 'Tại Showroom')}
+                  <td class="p-3.5 text-slate-600 max-w-[200px] truncate" title="${esc(o.address || o.shipAddress || "")}">
+                    ${esc(o.address || o.shipAddress || "Tại Showroom")}
                   </td>
                   <td class="p-3.5 text-right font-mono font-black text-slate-900">
                     ${formatVND(o.totalAmount || 0)}
                   </td>
                   <td class="p-3.5 text-center">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.paymentMethod === 'VIETQR' ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700'}">
-                      ${o.paymentMethod === 'VIETQR' ? 'VietQR' : 'COD'}
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.paymentMethod === "VIETQR" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"}">
+                      ${o.paymentMethod === "VIETQR" ? "VietQR" : "COD"}
                     </span>
                   </td>
                   <td class="p-3.5 text-center">
                     ${(() => {
                       const serialItems = (o.items || []).filter(
-                        item => item.trackSerial
+                        (item) => item.trackSerial,
                       );
 
                       const assignedItems = serialItems.filter(
-                        item => item.serialNo
+                        (item) => item.serialNo,
                       );
 
                       const unassignedItems = serialItems.filter(
-                        item => !item.serialNo
+                        (item) => !item.serialNo,
                       );
 
                       if (serialItems.length === 0) {
@@ -168,15 +183,19 @@ function renderOrdersTable() {
 
                       return `
                         <div class="flex flex-col gap-1 items-center">
-                          ${assignedItems.map(item => `
+                          ${assignedItems
+                            .map(
+                              (item) => `
                             <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
                               ${esc(item.serialNo)}
                             </span>
-                          `).join('')}
+                          `,
+                            )
+                            .join("")}
 
                           ${
                             unassignedItems.length > 0
-                              ? o.status === 'CONFIRMED'
+                              ? o.status === "CONFIRMED"
                                 ? `
                                   <button
                                     type="button"
@@ -202,11 +221,11 @@ function renderOrdersTable() {
                       class="order-status-select h-8 px-2 rounded-lg border text-xs font-bold cursor-pointer outline-hidden ${meta.color}"
                       data-id="${o.id}"
                     >
-                      <option value="PENDING" ${o.status === 'PENDING' ? 'selected' : ''}>Chờ xác nhận</option>
-                      <option value="CONFIRMED" ${o.status === 'CONFIRMED' ? 'selected' : ''}>Đã xác nhận</option>
-                      <option value="SHIPPING" ${o.status === 'SHIPPING' ? 'selected' : ''}>Đang giao & lắp</option>
-                      <option value="COMPLETED" ${o.status === 'COMPLETED' ? 'selected' : ''}>Đã hoàn tất</option>
-                      <option value="CANCELLED" ${o.status === 'CANCELLED' ? 'selected' : ''}>Đã hủy</option>
+                      <option value="PENDING" ${o.status === "PENDING" ? "selected" : ""}>Chờ xác nhận</option>
+                      <option value="CONFIRMED" ${o.status === "CONFIRMED" ? "selected" : ""}>Đã xác nhận</option>
+                      <option value="SHIPPING" ${o.status === "SHIPPING" ? "selected" : ""}>Đang giao & lắp</option>
+                      <option value="COMPLETED" ${o.status === "COMPLETED" ? "selected" : ""}>Đã hoàn tất</option>
+                      <option value="CANCELLED" ${o.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option>
                     </select>
                   </td>
                   <td class="p-3.5 text-right">
@@ -220,7 +239,8 @@ function renderOrdersTable() {
                   </td>
                 </tr>
               `;
-            }).join('')}
+              })
+              .join("")}
           </tbody>
         </table>
       </div>
@@ -233,13 +253,13 @@ function renderOrdersTable() {
 
 function bindOrderTableEvents() {
   // 1. Đổi trạng thái đơn hàng
-    document.querySelectorAll('.order-status-select').forEach(sel => {
+  document.querySelectorAll(".order-status-select").forEach((sel) => {
     sel.onchange = async () => {
       const id = Number(sel.dataset.id);
       const newStatus = sel.value;
 
-      const order = orders.find(o => Number(o.id) === id);
-      const oldStatus = order?.status || 'PENDING';
+      const order = orders.find((o) => Number(o.id) === id);
+      const oldStatus = order?.status || "PENDING";
 
       try {
         sel.disabled = true;
@@ -247,18 +267,15 @@ function bindOrderTableEvents() {
         await apiClient.updateOrderStatus(id, newStatus);
 
         toast.success(
-          `Đã cập nhật trạng thái đơn hàng ${order?.orderCode || id}`
+          `Đã cập nhật trạng thái đơn hàng ${order?.orderCode || id}`,
         );
 
         // Lấy lại dữ liệu thật từ Database
         await loadOrders();
-
       } catch (error) {
-        console.error('Lỗi cập nhật trạng thái đơn hàng:', error);
+        console.error("Lỗi cập nhật trạng thái đơn hàng:", error);
 
-        toast.error(
-          error.message || 'Không thể cập nhật trạng thái đơn hàng.'
-        );
+        toast.error(error.message || "Không thể cập nhật trạng thái đơn hàng.");
 
         // Khôi phục trạng thái cũ khi Backend từ chối
         sel.value = oldStatus;
@@ -268,7 +285,7 @@ function bindOrderTableEvents() {
   });
 
   // 2. Gán số seri (FR-07.5)
-  document.querySelectorAll('.btn-assign-serial').forEach(btn => {
+  document.querySelectorAll(".btn-assign-serial").forEach((btn) => {
     btn.onclick = () => {
       const id = Number(btn.dataset.id);
       openAssignSerialModal(id);
@@ -276,10 +293,10 @@ function bindOrderTableEvents() {
   });
 
   // 3. Xem chi tiết đơn
-  document.querySelectorAll('.btn-view-order').forEach(btn => {
+  document.querySelectorAll(".btn-view-order").forEach((btn) => {
     btn.onclick = () => {
       const id = Number(btn.dataset.id);
-      const order = orders.find(o => o.id === id);
+      const order = orders.find((o) => o.id === id);
       if (!order) return;
 
       openModal({
@@ -287,15 +304,17 @@ function bindOrderTableEvents() {
         bodyHtml: `
           <div class="space-y-4 text-xs">
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1 font-medium">
-              <p><span class="text-slate-500">Khách hàng:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || 'Khách hàng')}</strong></p>
-              <p><span class="text-slate-500">Số điện thoại:</span> <strong class="text-slate-900 font-mono">${esc(order.phone || order.receiverPhone || '')}</strong></p>
-              <p><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress || 'Tại Showroom')}</strong></p>
+              <p><span class="text-slate-500">Khách hàng:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || "Khách hàng")}</strong></p>
+              <p><span class="text-slate-500">Số điện thoại:</span> <strong class="text-slate-900 font-mono">${esc(order.phone || order.receiverPhone || "")}</strong></p>
+              <p><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress || "Tại Showroom")}</strong></p>
               <p><span class="text-slate-500">Hình thức thanh toán:</span> <strong class="text-slate-900">${order.paymentMethod}</strong></p>
-              <p><span class="text-slate-500">Số seri kích hoạt:</span> <strong class="text-emerald-700 font-mono">${esc(order.serialNumber || 'Chưa gán')}</strong></p>
+              <p><span class="text-slate-500">Số seri kích hoạt:</span> <strong class="text-emerald-700 font-mono">${esc(order.serialNumber || "Chưa gán")}</strong></p>
             </div>
 
             <div class="border border-slate-200 rounded-xl divide-y divide-slate-100 p-2">
-              ${(order.items || []).map(i => `
+              ${(order.items || [])
+                .map(
+                  (i) => `
                 <div class="p-2 flex justify-between items-center">
                   <div>
                     <p class="font-bold text-slate-800">${esc(i.productName)}</p>
@@ -303,7 +322,9 @@ function bindOrderTableEvents() {
                   </div>
                   <span class="font-mono font-bold text-slate-900">${formatVND((i.price || 0) * i.quantity)}</span>
                 </div>
-              `).join('')}
+              `,
+                )
+                .join("")}
             </div>
 
             <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
@@ -312,34 +333,32 @@ function bindOrderTableEvents() {
             </div>
           </div>
         `,
-        maxWidth: '460px'
+        maxWidth: "460px",
       });
     };
   });
 }
 
 async function openAssignSerialModal(orderId) {
-  const order = orders.find(
-    o => Number(o.id) === Number(orderId)
-  );
+  const order = orders.find((o) => Number(o.id) === Number(orderId));
 
   if (!order) {
-    toast.error('Không tìm thấy đơn hàng.');
+    toast.error("Không tìm thấy đơn hàng.");
     return;
   }
 
-  if (order.status !== 'CONFIRMED') {
-    toast.warning('Chỉ được nhập seri cho đơn đã xác nhận.');
+  if (order.status !== "CONFIRMED") {
+    toast.warning("Chỉ được nhập seri cho đơn đã xác nhận.");
     return;
   }
 
   // Lấy sản phẩm cần nhập seri
-  const itemsNeedSerial = (order.items || []).filter(item =>
-    item.trackSerial && !item.serialNo
+  const itemsNeedSerial = (order.items || []).filter(
+    (item) => item.trackSerial && !item.serialNo,
   );
 
   if (itemsNeedSerial.length === 0) {
-    toast.warning('Không còn sản phẩm nào cần nhập seri.');
+    toast.warning("Không còn sản phẩm nào cần nhập seri.");
     return;
   }
 
@@ -355,11 +374,13 @@ async function openAssignSerialModal(orderId) {
           Mỗi sản phẩm cần một số seri riêng.
         </p>
 
-        ${itemsNeedSerial.map((item, index) => `
+        ${itemsNeedSerial
+          .map(
+            (item, index) => `
           <div class="p-3 border border-slate-200 rounded-xl space-y-2">
 
             <p class="font-bold text-slate-900">
-              ${esc(item.productName || 'Sản phẩm')}
+              ${esc(item.productName || "Sản phẩm")}
             </p>
 
             <p class="text-slate-500 text-[11px]">
@@ -380,7 +401,9 @@ async function openAssignSerialModal(orderId) {
             />
 
           </div>
-        `).join('')}
+        `,
+          )
+          .join("")}
 
       </div>
     `,
@@ -395,96 +418,83 @@ async function openAssignSerialModal(orderId) {
       </button>
     `,
 
-    maxWidth: '520px'
+    maxWidth: "520px",
   });
 
-  const saveBtn = modal.element.querySelector('#btn-save-serial');
+  const saveBtn = modal.element.querySelector("#btn-save-serial");
 
   if (!saveBtn) return;
 
   saveBtn.onclick = async () => {
+    const inputs = [...modal.element.querySelectorAll(".manual-serial-input")];
 
-    const inputs = [
-      ...modal.element.querySelectorAll('.manual-serial-input')
-    ];
-
-    const assignments = inputs.map(input => ({
+    const assignments = inputs.map((input) => ({
       orderItemId: Number(input.dataset.orderItemId),
-      serialNo: input.value.trim()
+      serialNo: input.value.trim(),
     }));
 
     // Kiểm tra đủ số ô nhập
     if (assignments.length !== itemsNeedSerial.length) {
-      toast.warning('Không tìm thấy đầy đủ ô nhập seri.');
+      toast.warning("Không tìm thấy đầy đủ ô nhập seri.");
       return;
     }
 
     // Kiểm tra không để trống
-    if (assignments.some(item =>
-      !item.orderItemId || !item.serialNo
-    )) {
-      toast.warning('Vui lòng nhập seri cho tất cả sản phẩm.');
+    if (assignments.some((item) => !item.orderItemId || !item.serialNo)) {
+      toast.warning("Vui lòng nhập seri cho tất cả sản phẩm.");
       return;
     }
 
     // Kiểm tra định dạng
-    if (assignments.some(item =>
-      !/^[a-zA-Z0-9]{6,20}$/.test(item.serialNo)
-    )) {
-      toast.warning(
-        'Seri phải có từ 6 đến 20 ký tự chữ hoặc số.'
-      );
+    if (
+      assignments.some((item) => !/^[a-zA-Z0-9]{6,20}$/.test(item.serialNo))
+    ) {
+      toast.warning("Seri phải có từ 6 đến 20 ký tự chữ hoặc số.");
       return;
     }
 
     // Kiểm tra trùng seri trong cùng đơn
-    const serialNumbers = assignments.map(item =>
-      item.serialNo.toUpperCase()
+    const serialNumbers = assignments.map((item) =>
+      item.serialNo.toUpperCase(),
     );
 
     if (new Set(serialNumbers).size !== serialNumbers.length) {
-      toast.warning('Không được nhập trùng số seri.');
+      toast.warning("Không được nhập trùng số seri.");
       return;
     }
 
     saveBtn.disabled = true;
-    saveBtn.textContent = 'Đang lưu...';
+    saveBtn.textContent = "Đang lưu...";
 
     let successCount = 0;
 
     try {
       for (const item of assignments) {
-        await apiClient.assignSerialManually(
-          item.orderItemId,
-          item.serialNo
-        );
+        await apiClient.assignSerialManually(item.orderItemId, item.serialNo);
 
         successCount++;
       }
 
-      toast.success('Gán số seri thành công.');
+      toast.success("Gán số seri thành công.");
 
       modal.close();
 
       await loadOrders();
-
     } catch (error) {
-      console.error('Lỗi gán seri:', error);
+      console.error("Lỗi gán seri:", error);
 
       if (successCount > 0) {
         toast.error(
-          `Đã gán ${successCount}/${assignments.length} sản phẩm. Hãy kiểm tra lại đơn hàng.`
+          `Đã gán ${successCount}/${assignments.length} sản phẩm. Hãy kiểm tra lại đơn hàng.`,
         );
 
         await loadOrders();
       } else {
-        toast.error(
-          error.message || 'Không thể gán số seri.'
-        );
+        toast.error(error.message || "Không thể gán số seri.");
       }
 
       saveBtn.disabled = false;
-      saveBtn.textContent = 'Lưu Seri';
+      saveBtn.textContent = "Lưu Seri";
     }
   };
 }

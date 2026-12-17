@@ -73,7 +73,7 @@ export function openVoucherPicker({ subtotal, onChoose }) {
       <div class="space-y-4">
         <p id="voucher-picker-status" role="status">Đang tải ví voucher...</p>
         <div id="voucher-picker-list"></div>
-        <a href="/customer/voucher-hunt.html" target="_blank" rel="noopener noreferrer"
+        <a href="/customer/voucher-hunt.html" target="_self" rel="noopener noreferrer"
           class="inline-flex font-bold text-blue-800 hover:underline">Săn thêm voucher</a>
       </div>
     `,

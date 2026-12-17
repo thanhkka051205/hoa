@@ -15,7 +15,7 @@ export async function initOrderSuccessPage() {
   const container = document.getElementById('order-success-container');
   if (!container) return;
 
-  const orderId = getQueryParam('orderId');
+  const orderId = Number(getQueryParam('orderId'));
   let orderData = null;
 
   try {
@@ -26,7 +26,6 @@ export async function initOrderSuccessPage() {
   }
 
   // Lấy mã đơn hàng do Backend tạo
-  const orderId = Number(getQueryParam('orderId'));
   if ((!orderData?.orderCode && !orderData?.order_code) && Number.isInteger(orderId) && orderId > 0) {
     try {
       orderData = await apiClient.getOrderById(orderId);
@@ -35,9 +34,6 @@ export async function initOrderSuccessPage() {
     }
   }
   const orderCode = orderData?.orderCode || orderData?.order_code || null;
-  const paymentMethod = String(orderData?.paymentMethod || '').toUpperCase();
-  const bankTransfer = paymentMethod === 'VIETQR' || paymentMethod === 'BANK_TRANSFER';
-  const transferContent = `DIENMAY ${orderCode || orderId}`;
 
   if (!orderCode) {
     console.error('Backend chưa trả về orderCode:', orderData);
@@ -80,30 +76,13 @@ export async function initOrderSuccessPage() {
         </div>
         <div class="flex justify-between items-center">
           <span class="text-slate-500">Phương thức:</span>
-          <span class="font-bold text-slate-900">${bankTransfer ? 'Chuyển khoản ngân hàng' : 'Thanh toán khi nhận hàng (COD)'}</span>
+          <span class="font-bold text-slate-900">Thanh toán khi nhận hàng (COD)</span>
         </div>
         <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
           <span class="font-bold text-slate-900">Tổng thanh toán:</span>
           <span class="font-black font-mono text-[#DC2626]">${formatVND(orderData?.totalAmount || 0)}</span>
         </div>
       </div>
-
-      ${bankTransfer ? `
-        <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-left">
-          <h2 class="font-bold text-amber-950">Thông tin chuyển khoản</h2>
-          <div class="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center">
-            <img src="https://img.vietqr.io/image/MB-0988123456-compact2.png?amount=${encodeURIComponent(Number(orderData?.totalAmount) || 0)}&addInfo=${encodeURIComponent(transferContent)}&accountName=DIEN%20MAY%20PHA%20HANG"
-              alt="Mã QR chuyển khoản" class="h-36 w-36 rounded-lg border border-amber-200 bg-white object-contain p-1">
-            <dl class="space-y-2 text-sm text-slate-700">
-              <div><dt class="inline">Ngân hàng:</dt> <dd class="inline font-bold">MB Bank</dd></div>
-              <div><dt class="inline">Số tài khoản:</dt> <dd class="inline font-mono font-bold text-red-700">0988 123 456</dd></div>
-              <div><dt class="inline">Chủ tài khoản:</dt> <dd class="inline font-bold">CỬA HÀNG ĐIỆN MÁY PHA HẰNG</dd></div>
-              <div><dt class="inline">Số tiền:</dt> <dd class="inline font-mono font-bold text-red-700">${formatVND(orderData?.totalAmount || 0)}</dd></div>
-              <div><dt class="inline">Nội dung chuyển khoản:</dt> <dd class="inline font-mono font-bold">${esc(transferContent)}</dd></div>
-            </dl>
-          </div>
-        </section>
-      ` : ''}
 
       <!-- Nút hành động -->
       <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">

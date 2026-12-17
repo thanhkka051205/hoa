@@ -1,69 +1,81 @@
-import { renderHeader } from '../../components/shared/header.js?v=11';
-import { renderFooter } from '../../components/shared/footer.js?v=11';
-import { showToast } from '../../components/shared/toast.js?v=11';
-import { apiClient, API_BASE_URL } from '../../services/apiClient.js?v=11';
-import { cartStore } from '../../stores/cartStore.js?v=11';
+import { renderHeader } from "../../components/shared/header.js?v=11";
+import { renderFooter } from "../../components/shared/footer.js?v=11";
+import { showToast } from "../../components/shared/toast.js?v=11";
+import { apiClient, API_BASE_URL } from "../../services/apiClient.js?v=11";
+import { cartStore } from "../../stores/cartStore.js?v=11";
 
 renderHeader();
 renderFooter();
 
 const CATEGORIES = [
-  { id: 'ALL', name: 'Tất cả' },
-  { id: 'TIVI', name: 'Ti vi' },
-  { id: 'DIEU_HOA', name: 'Điều hòa' },
-  { id: 'TU_LANH', name: 'Tủ lạnh' },
-  { id: 'QUAT_DIEN', name: 'Quạt điện' },
-  { id: 'NOI_COM', name: 'Nồi cơm điện' },
+  { id: "ALL", name: "Tất cả" },
+  { id: "TIVI", name: "Ti vi" },
+  { id: "DIEU_HOA", name: "Điều hòa" },
+  { id: "TU_LANH", name: "Tủ lạnh" },
+  { id: "QUAT_DIEN", name: "Quạt điện" },
+  { id: "NOI_COM", name: "Nồi cơm điện" },
 ];
 
 const PRICE_RANGES = [
-  { id: 'ALL', label: 'Tất cả mức giá', min: 0, max: Infinity },
-  { id: 'UNDER_3M', label: 'Dưới 3 triệu', min: 0, max: 3000000 },
-  { id: '3M_8M', label: '3 - 8 triệu', min: 3000000, max: 8000000 },
-  { id: '8M_15M', label: '8 - 15 triệu', min: 8000000, max: 15000000 },
-  { id: 'OVER_15M', label: 'Trên 15 triệu', min: 15000000, max: Infinity },
+  { id: "ALL", label: "Tất cả mức giá", min: 0, max: Infinity },
+  { id: "UNDER_3M", label: "Dưới 3 triệu", min: 0, max: 3000000 },
+  { id: "3M_8M", label: "3 - 8 triệu", min: 3000000, max: 8000000 },
+  { id: "8M_15M", label: "8 - 15 triệu", min: 8000000, max: 15000000 },
+  { id: "OVER_15M", label: "Trên 15 triệu", min: 15000000, max: Infinity },
 ];
 
 const PAGE_BATCH_SIZE = 12;
-const CACHE_KEY = 'ph_products_cache_v11';
+const CACHE_KEY = "ph_products_cache_v11";
 
 let state = {
   products: [],
   filtered: [],
   visibleCount: PAGE_BATCH_SIZE,
   loading: true,
-  error: '',
-  apiOrigin: API_BASE_URL.replace(/\/api$/, ''),
-  category: new URLSearchParams(window.location.search).get('category')?.toUpperCase().replace(/-/g, '_') || 'ALL',
-  brand: 'ALL',
-  priceRange: 'ALL',
-  sort: 'BEST_SELLER',
-  tab: 'ALL',
-  keyword: new URLSearchParams(window.location.search).get('q') || '',
+  error: "",
+  apiOrigin: API_BASE_URL.replace(/\/api$/, ""),
+  category:
+    new URLSearchParams(window.location.search)
+      .get("category")
+      ?.toUpperCase()
+      .replace(/-/g, "_") || "ALL",
+  brand: "ALL",
+  priceRange: "ALL",
+  sort: "BEST_SELLER",
+  tab: "ALL",
+  keyword: new URLSearchParams(window.location.search).get("q") || "",
 };
 
 let sentinelObserver = null;
 let isFetching = false;
 
 function formatVND(amount) {
-  return Number(amount || 0).toLocaleString('vi-VN') + '₫';
+  return Number(amount || 0).toLocaleString("vi-VN") + "₫";
 }
 
 function normalizeImageUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return '';
-  if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('data:')) {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  if (
+    rawUrl.startsWith("http://") ||
+    rawUrl.startsWith("https://") ||
+    rawUrl.startsWith("data:")
+  ) {
     return rawUrl;
   }
-  return `${state.apiOrigin}${rawUrl.startsWith('/') ? rawUrl : '/' + rawUrl}`;
+  return `${state.apiOrigin}${rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl}`;
 }
 
 function getPlaceholderSvg(category) {
   const map = {
     TIVI: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>',
-    DIEU_HOA: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="2" y="4" width="20" height="9" rx="2"/><path d="M6 13h12"/><path d="M7 17c0 1.5-1 2.5-1 3"/><path d="M12 17c0 1.5-1 2.5-1 3"/><path d="M17 17c0 1.5-1 2.5-1 3"/></svg>',
-    TU_LANH: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="5" y1="10" x2="19" y2="10"/><line x1="8" y1="6" x2="8" y2="8"/><line x1="8" y1="14" x2="8" y2="17"/></svg>',
-    QUAT_DIEN: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><circle cx="12" cy="10" r="6"/><circle cx="12" cy="10" r="1.5"/><path d="M12 16v5"/><path d="M8 21h8"/></svg>',
-    NOI_COM: '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-5z"/><path d="M5 11a7 7 0 0 1 14 0"/><path d="M10 4h4"/></svg>',
+    DIEU_HOA:
+      '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="2" y="4" width="20" height="9" rx="2"/><path d="M6 13h12"/><path d="M7 17c0 1.5-1 2.5-1 3"/><path d="M12 17c0 1.5-1 2.5-1 3"/><path d="M17 17c0 1.5-1 2.5-1 3"/></svg>',
+    TU_LANH:
+      '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="5" y1="10" x2="19" y2="10"/><line x1="8" y1="6" x2="8" y2="8"/><line x1="8" y1="14" x2="8" y2="17"/></svg>',
+    QUAT_DIEN:
+      '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><circle cx="12" cy="10" r="6"/><circle cx="12" cy="10" r="1.5"/><path d="M12 16v5"/><path d="M8 21h8"/></svg>',
+    NOI_COM:
+      '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-5z"/><path d="M5 11a7 7 0 0 1 14 0"/><path d="M10 4h4"/></svg>',
   };
   return map[category] || map.TIVI;
 }
@@ -75,48 +87,73 @@ function mapProductFromApi(p) {
     return Number.isInteger(Number(id)) && Number(variant.stockQty) > 0;
   });
   const variantId =
-    p.variantId ??
-    availableVariant?.variantId ??
-    availableVariant?.id ??
-    null;
+    p.variantId ?? availableVariant?.variantId ?? availableVariant?.id ?? null;
   const price = Number(
-    p.price ??
-      availableVariant?.price ??
-      p.salePrice ??
-      p.sellingPrice ??
-      0,
+    p.price ?? availableVariant?.price ?? p.salePrice ?? p.sellingPrice ?? 0,
   );
-  const originalPrice = Number(p.originalPrice ?? p.listPrice ?? p.oldPrice ?? 0);
+  const originalPrice = Number(
+    p.originalPrice ?? p.listPrice ?? p.oldPrice ?? 0,
+  );
   const soldCount = Number(p.soldCount ?? p.totalSold ?? p.sold ?? 0);
-  const catRaw = (p.categoryCode || p.category?.code || p.categorySlug || p.categoryName || '').toUpperCase();
+  const catRaw = (
+    p.categoryCode ||
+    p.category?.code ||
+    p.categorySlug ||
+    p.categoryName ||
+    ""
+  ).toUpperCase();
 
-  let normalizedCat = 'OTHER';
-  if (catRaw.includes('TIVI') || catRaw.includes('TV')) normalizedCat = 'TIVI';
-  else if (catRaw.includes('DIEU_HOA') || catRaw.includes('ĐIỀU HÒA') || catRaw.includes('AIR')) normalizedCat = 'DIEU_HOA';
-  else if (catRaw.includes('TU_LANH') || catRaw.includes('TỦ LẠNH') || catRaw.includes('FRIDGE')) normalizedCat = 'TU_LANH';
-  else if (catRaw.includes('QUAT') || catRaw.includes('QUẠT') || catRaw.includes('FAN')) normalizedCat = 'QUAT_DIEN';
-  else if (catRaw.includes('NOI_COM') || catRaw.includes('NỒI CƠM') || catRaw.includes('COOKER')) normalizedCat = 'NOI_COM';
+  let normalizedCat = "OTHER";
+  if (catRaw.includes("TIVI") || catRaw.includes("TV")) normalizedCat = "TIVI";
+  else if (
+    catRaw.includes("DIEU_HOA") ||
+    catRaw.includes("ĐIỀU HÒA") ||
+    catRaw.includes("AIR")
+  )
+    normalizedCat = "DIEU_HOA";
+  else if (
+    catRaw.includes("TU_LANH") ||
+    catRaw.includes("TỦ LẠNH") ||
+    catRaw.includes("FRIDGE")
+  )
+    normalizedCat = "TU_LANH";
+  else if (
+    catRaw.includes("QUAT") ||
+    catRaw.includes("QUẠT") ||
+    catRaw.includes("FAN")
+  )
+    normalizedCat = "QUAT_DIEN";
+  else if (
+    catRaw.includes("NOI_COM") ||
+    catRaw.includes("NỒI CƠM") ||
+    catRaw.includes("COOKER")
+  )
+    normalizedCat = "NOI_COM";
 
   const img =
     p.imageUrl ||
     p.thumbnail ||
     p.mainImage ||
-    (Array.isArray(p.images) && p.images.length > 0 ? (typeof p.images[0] === 'string' ? p.images[0] : p.images[0]?.url) : '');
+    (Array.isArray(p.images) && p.images.length > 0
+      ? typeof p.images[0] === "string"
+        ? p.images[0]
+        : p.images[0]?.url
+      : "");
 
   return {
     id: p.id ?? p.productId,
     productId: p.productId ?? p.id,
     variantId,
-    name: p.name || p.productName || 'Sản phẩm',
+    name: p.name || p.productName || "Sản phẩm",
     category: normalizedCat,
-    categoryLabel: p.category?.name || p.categoryName || '',
-    brand: (p.brand || p.brandName || '').trim(),
+    categoryLabel: p.category?.name || p.categoryName || "",
+    brand: (p.brand || p.brandName || "").trim(),
     price,
     originalPrice: originalPrice > price ? originalPrice : 0,
     soldCount,
     stock: Number(p.stock ?? p.quantity ?? availableVariant?.stockQty ?? 0),
     warrantyMonths: Number(p.warrantyMonths ?? 12),
-    specs: p.shortDescription || p.specifications || p.description || '',
+    specs: p.shortDescription || p.specifications || p.description || "",
     imageUrl: normalizeImageUrl(img),
   };
 }
@@ -126,14 +163,14 @@ function getProductPage(response) {
   const items = Array.isArray(body?.result)
     ? body.result
     : Array.isArray(body?.content)
-    ? body.content
-    : Array.isArray(body?.items)
-    ? body.items
-    : Array.isArray(body?.products)
-    ? body.products
-    : Array.isArray(body)
-    ? body
-    : [];
+      ? body.content
+      : Array.isArray(body?.items)
+        ? body.items
+        : Array.isArray(body?.products)
+          ? body.products
+          : Array.isArray(body)
+            ? body
+            : [];
   const meta = body?.meta || body;
   const pages = Number(meta?.pages ?? meta?.totalPages ?? 1);
 
@@ -182,14 +219,14 @@ async function fetchProductsFromBackend(forceRefresh = false) {
     const rawList = await fetchAllProducts();
 
     state.products = rawList.map(mapProductFromApi);
-    state.error = '';
+    state.error = "";
     try {
       sessionStorage.setItem(CACHE_KEY, JSON.stringify(state.products));
     } catch (_) {}
   } catch (err) {
     if (!state.products.length) {
       state.error = `Không thể tải danh sách sản phẩm từ máy chủ (${state.apiOrigin}).`;
-      showToast('Lỗi kết nối máy chủ Backend', 'error');
+      showToast("Lỗi kết nối máy chủ Backend", "error");
     }
   } finally {
     isFetching = false;
@@ -200,18 +237,23 @@ async function fetchProductsFromBackend(forceRefresh = false) {
 }
 
 function populateBrandOptions() {
-  const brandSelect = document.getElementById('ph-brand-select');
+  const brandSelect = document.getElementById("ph-brand-select");
   if (!brandSelect) return;
 
   const uniqueBrands = Array.from(
-    new Set(state.products.map((p) => p.brand).filter((b) => b && b.length > 0))
-  ).sort((a, b) => a.localeCompare(b, 'vi'));
+    new Set(
+      state.products.map((p) => p.brand).filter((b) => b && b.length > 0),
+    ),
+  ).sort((a, b) => a.localeCompare(b, "vi"));
 
   brandSelect.innerHTML = `
     <option value="ALL">Thương hiệu: Tất cả</option>
     ${uniqueBrands
-      .map((b) => `<option value="${b}" ${state.brand === b ? 'selected' : ''}>${b}</option>`)
-      .join('')}
+      .map(
+        (b) =>
+          `<option value="${b}" ${state.brand === b ? "selected" : ""}>${b}</option>`,
+      )
+      .join("")}
   `;
 }
 
@@ -220,29 +262,32 @@ function applyFiltersAndRender(resetBatch = true) {
     state.visibleCount = PAGE_BATCH_SIZE;
   }
 
-  const priceObj = PRICE_RANGES.find((r) => r.id === state.priceRange) || PRICE_RANGES[0];
+  const priceObj =
+    PRICE_RANGES.find((r) => r.id === state.priceRange) || PRICE_RANGES[0];
   const kw = state.keyword.trim().toLowerCase();
 
   let list = state.products.filter((p) => {
-    const matchCat = state.category === 'ALL' || p.category === state.category;
-    const matchBrand = state.brand === 'ALL' || p.brand.toLowerCase() === state.brand.toLowerCase();
+    const matchCat = state.category === "ALL" || p.category === state.category;
+    const matchBrand =
+      state.brand === "ALL" ||
+      p.brand.toLowerCase() === state.brand.toLowerCase();
     const matchPrice = p.price >= priceObj.min && p.price <= priceObj.max;
     const matchKw =
       !kw ||
       p.name.toLowerCase().includes(kw) ||
       p.brand.toLowerCase().includes(kw) ||
       p.specs.toLowerCase().includes(kw);
-    const matchTab = state.tab !== 'BEST_SELLER' || p.soldCount > 0;
+    const matchTab = state.tab !== "BEST_SELLER" || p.soldCount > 0;
     return matchCat && matchBrand && matchPrice && matchKw && matchTab;
   });
 
-  if (state.sort === 'BEST_SELLER' || state.tab === 'BEST_SELLER') {
+  if (state.sort === "BEST_SELLER" || state.tab === "BEST_SELLER") {
     list.sort((a, b) => b.soldCount - a.soldCount);
-  } else if (state.sort === 'PRICE_ASC') {
+  } else if (state.sort === "PRICE_ASC") {
     list.sort((a, b) => a.price - b.price);
-  } else if (state.sort === 'PRICE_DESC') {
+  } else if (state.sort === "PRICE_DESC") {
     list.sort((a, b) => b.price - a.price);
-  } else if (state.sort === 'NEWEST') {
+  } else if (state.sort === "NEWEST") {
     list.sort((a, b) => Number(b.id) - Number(a.id));
   }
 
@@ -252,29 +297,31 @@ function applyFiltersAndRender(resetBatch = true) {
 }
 
 function updateActiveFilterUI() {
-  document.querySelectorAll('[data-cat-chip]').forEach((btn) => {
-    const active = btn.getAttribute('data-cat-chip') === state.category;
-    btn.style.background = active ? '#dc2626' : '#ffffff';
-    btn.style.color = active ? '#ffffff' : '#334155';
-    btn.style.borderColor = active ? '#dc2626' : '#e2e8f0';
+  document.querySelectorAll("[data-cat-chip]").forEach((btn) => {
+    const active = btn.getAttribute("data-cat-chip") === state.category;
+    btn.style.background = active ? "#dc2626" : "#ffffff";
+    btn.style.color = active ? "#ffffff" : "#334155";
+    btn.style.borderColor = active ? "#dc2626" : "#e2e8f0";
   });
 
-  document.querySelectorAll('[data-sort-tab]').forEach((btn) => {
-    const val = btn.getAttribute('data-sort-tab');
+  document.querySelectorAll("[data-sort-tab]").forEach((btn) => {
+    const val = btn.getAttribute("data-sort-tab");
     const active =
-      (val === 'BEST_SELLER' && state.tab === 'BEST_SELLER') ||
-      (val === 'ALL' && state.tab === 'ALL' && state.sort === 'NEWEST') ||
-      (val === 'PRICE_ASC' && state.sort === 'PRICE_ASC') ||
-      (val === 'PRICE_DESC' && state.sort === 'PRICE_DESC');
+      (val === "BEST_SELLER" && state.tab === "BEST_SELLER") ||
+      (val === "ALL" && state.tab === "ALL" && state.sort === "NEWEST") ||
+      (val === "PRICE_ASC" && state.sort === "PRICE_ASC") ||
+      (val === "PRICE_DESC" && state.sort === "PRICE_DESC");
 
-    btn.style.background = active ? '#dc2626' : '#ffffff';
-    btn.style.color = active ? '#ffffff' : '#334155';
-    btn.style.borderColor = active ? '#dc2626' : '#e2e8f0';
+    btn.style.background = active ? "#dc2626" : "#ffffff";
+    btn.style.color = active ? "#ffffff" : "#334155";
+    btn.style.borderColor = active ? "#dc2626" : "#e2e8f0";
   });
 
-  const countEl = document.getElementById('ph-total-count');
+  const countEl = document.getElementById("ph-total-count");
   if (countEl) {
-    countEl.textContent = state.loading ? 'Đang tải...' : `${state.filtered.length} sản phẩm`;
+    countEl.textContent = state.loading
+      ? "Đang tải..."
+      : `${state.filtered.length} sản phẩm`;
   }
 }
 
@@ -289,14 +336,16 @@ function renderSkeletonCards(count = 8) {
         <div class="ph-skeleton" style="height:22px;width:55%;border-radius:6px;margin-bottom:12px;"></div>
         <div class="ph-skeleton" style="height:36px;width:100%;border-radius:10px;"></div>
       </div>
-    `
+    `,
     )
-    .join('');
+    .join("");
 }
 
 function renderProductCardHtml(p) {
   const discountPct =
-    p.originalPrice > p.price ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100) : 0;
+    p.originalPrice > p.price
+      ? Math.round(((p.originalPrice - p.price) / p.originalPrice) * 100)
+      : 0;
 
   return `
     <article class="ph-product-card" style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;">
@@ -306,20 +355,20 @@ function renderProductCardHtml(p) {
             ? `<span style="position:absolute;top:10px;right:10px;z-index:2;padding:3px 8px;border-radius:6px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;font-size:11px;font-weight:800;">
                 -${discountPct}%
               </span>`
-            : ''
+            : ""
         }
         ${
           p.soldCount >= 20
             ? `<span style="position:absolute;top:10px;left:10px;z-index:2;padding:3px 9px;border-radius:999px;background:#dc2626;color:#ffffff;font-size:10.5px;font-weight:700;">
                 Bán chạy
               </span>`
-            : ''
+            : ""
         }
         ${
           p.imageUrl
             ? `<img
                 src="${p.imageUrl}"
-                alt="${p.name.replace(/"/g, '&quot;')}"
+                alt="${p.name.replace(/"/g, "&quot;")}"
                 loading="lazy"
                 decoding="async"
                 onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
@@ -337,7 +386,7 @@ function renderProductCardHtml(p) {
       <div style="padding:14px;flex:1;display:flex;flex-direction:column;justify-content:space-between;">
         <div>
           <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#64748b;margin-bottom:5px;">
-            <span style="font-weight:700;color:#0f172a;">${p.brand || p.categoryLabel || 'Chính hãng'}</span>
+            <span style="font-weight:700;color:#0f172a;">${p.brand || p.categoryLabel || "Chính hãng"}</span>
             <span>BH ${p.warrantyMonths}T</span>
           </div>
 
@@ -352,22 +401,22 @@ function renderProductCardHtml(p) {
             ${
               p.originalPrice > p.price
                 ? `<span style="font-size:12px;color:#94a3b8;text-decoration:line-through;">${formatVND(p.originalPrice)}</span>`
-                : ''
+                : ""
             }
           </div>
 
           <div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:#64748b;margin-bottom:10px;">
-            <span>${p.stock > 0 ? 'Sẵn hàng' : '<span style="color:#dc2626;font-weight:600;">Tạm hết</span>'}</span>
+            <span>${p.stock > 0 ? "Sẵn hàng" : '<span style="color:#dc2626;font-weight:600;">Tạm hết</span>'}</span>
             <span>Đã bán <strong style="color:#0f172a;">${p.soldCount}</strong></span>
           </div>
 
           <button
             type="button"
             data-add-cart="${p.id}"
-            ${p.stock <= 0 || !p.variantId ? 'disabled' : ''}
-            style="width:100%;height:36px;border-radius:10px;border:none;background:${p.stock > 0 && p.variantId ? '#0f172a' : '#cbd5e1'};color:#ffffff;font-size:12.5px;font-weight:600;cursor:${p.stock > 0 && p.variantId ? 'pointer' : 'not-allowed'};"
+            ${p.stock <= 0 || !p.variantId ? "disabled" : ""}
+            style="width:100%;height:36px;border-radius:10px;border:none;background:${p.stock > 0 && p.variantId ? "#0f172a" : "#cbd5e1"};color:#ffffff;font-size:12.5px;font-weight:600;cursor:${p.stock > 0 && p.variantId ? "pointer" : "not-allowed"};"
           >
-            ${p.stock <= 0 ? 'Hết hàng' : p.variantId ? '+ Thêm vào giỏ' : 'Chưa có phiên bản'}
+            ${p.stock <= 0 ? "Hết hàng" : p.variantId ? "+ Thêm vào giỏ" : "Chưa có phiên bản"}
           </button>
         </div>
       </div>
@@ -376,13 +425,13 @@ function renderProductCardHtml(p) {
 }
 
 function renderProductsBatch() {
-  const grid = document.getElementById('ph-products-grid');
-  const loadMoreWrap = document.getElementById('ph-load-more-wrap');
+  const grid = document.getElementById("ph-products-grid");
+  const loadMoreWrap = document.getElementById("ph-load-more-wrap");
   if (!grid) return;
 
   if (state.loading && !state.products.length) {
     grid.innerHTML = renderSkeletonCards(8);
-    if (loadMoreWrap) loadMoreWrap.innerHTML = '';
+    if (loadMoreWrap) loadMoreWrap.innerHTML = "";
     return;
   }
 
@@ -395,12 +444,12 @@ function renderProductsBatch() {
         </button>
       </div>
     `;
-    document.getElementById('ph-retry-fetch')?.addEventListener('click', () => {
+    document.getElementById("ph-retry-fetch")?.addEventListener("click", () => {
       state.loading = true;
       renderProductsBatch();
       fetchProductsFromBackend(true);
     });
-    if (loadMoreWrap) loadMoreWrap.innerHTML = '';
+    if (loadMoreWrap) loadMoreWrap.innerHTML = "";
     return;
   }
 
@@ -413,13 +462,15 @@ function renderProductsBatch() {
         </button>
       </div>
     `;
-    document.getElementById('ph-empty-reset')?.addEventListener('click', resetFilters);
-    if (loadMoreWrap) loadMoreWrap.innerHTML = '';
+    document
+      .getElementById("ph-empty-reset")
+      ?.addEventListener("click", resetFilters);
+    if (loadMoreWrap) loadMoreWrap.innerHTML = "";
     return;
   }
 
   const slice = state.filtered.slice(0, state.visibleCount);
-  grid.innerHTML = slice.map(renderProductCardHtml).join('');
+  grid.innerHTML = slice.map(renderProductCardHtml).join("");
 
   if (loadMoreWrap) {
     const remaining = state.filtered.length - slice.length;
@@ -431,10 +482,12 @@ function renderProductsBatch() {
           </button>
         </div>
       `;
-      document.getElementById('ph-load-more-btn')?.addEventListener('click', loadMoreItems);
+      document
+        .getElementById("ph-load-more-btn")
+        ?.addEventListener("click", loadMoreItems);
       setupLazyScrollObserver();
     } else {
-      loadMoreWrap.innerHTML = '';
+      loadMoreWrap.innerHTML = "";
     }
   }
 }
@@ -450,8 +503,8 @@ function setupLazyScrollObserver() {
     sentinelObserver.disconnect();
     sentinelObserver = null;
   }
-  const sentinel = document.getElementById('ph-lazy-sentinel');
-  if (!sentinel || !('IntersectionObserver' in window)) return;
+  const sentinel = document.getElementById("ph-lazy-sentinel");
+  if (!sentinel || !("IntersectionObserver" in window)) return;
 
   sentinelObserver = new IntersectionObserver(
     (entries) => {
@@ -460,32 +513,35 @@ function setupLazyScrollObserver() {
         loadMoreItems();
       }
     },
-    { rootMargin: '200px' }
+    { rootMargin: "200px" },
   );
   sentinelObserver.observe(sentinel);
 }
 
 function resetFilters() {
-  state.category = 'ALL';
-  state.brand = 'ALL';
-  state.priceRange = 'ALL';
-  state.sort = 'BEST_SELLER';
-  state.tab = 'ALL';
-  state.keyword = '';
-  const priceEl = document.getElementById('ph-price-select');
-  const brandEl = document.getElementById('ph-brand-select');
-  const searchEl = document.getElementById('header-search-input');
-  if (priceEl) priceEl.value = 'ALL';
-  if (brandEl) brandEl.value = 'ALL';
-  if (searchEl) searchEl.value = '';
+  state.category = "ALL";
+  state.brand = "ALL";
+  state.priceRange = "ALL";
+  state.sort = "BEST_SELLER";
+  state.tab = "ALL";
+  state.keyword = "";
+  const priceEl = document.getElementById("ph-price-select");
+  const brandEl = document.getElementById("ph-brand-select");
+  const searchEl = document.getElementById("header-search-input");
+  if (priceEl) priceEl.value = "ALL";
+  if (brandEl) brandEl.value = "ALL";
+  if (searchEl) searchEl.value = "";
   applyFiltersAndRender(true);
 }
 
 function renderHomeLayout() {
-  const legacySidebars = document.querySelectorAll('aside, .sidebar, .filter-sidebar, #filter-sidebar');
+  const legacySidebars = document.querySelectorAll(
+    "aside, .sidebar, .filter-sidebar, #filter-sidebar",
+  );
   legacySidebars.forEach((el) => el.remove());
 
-  const mainEl = document.querySelector('main') || document.getElementById('app-main');
+  const mainEl =
+    document.querySelector("main") || document.getElementById("app-main");
   if (!mainEl) return;
 
   mainEl.innerHTML = `
@@ -559,8 +615,8 @@ function renderHomeLayout() {
             Giao lắp tận nơi 2h • Bảo hành số Seri 24/7 • 1 đổi 1 trong 30 ngày
           </div>
         </div>
-        <a href="/customer/warranty.html" style="padding:9px 16px;border-radius:10px;background:#ffffff;color:#0f172a;font-size:13px;font-weight:700;text-decoration:none;">
-          Tra cứu bảo hành →
+        <a href="/customer/voucher-hunt.html" style="padding:9px 16px;border-radius:10px;background:#ffffff;color:#0f172a;font-size:13px;font-weight:700;text-decoration:none;">
+          Voucher →
         </a>
       </div>
 
@@ -576,8 +632,8 @@ function renderHomeLayout() {
             >
               ${c.name}
             </button>
-          `
-          ).join('')}
+          `,
+          ).join("")}
         </div>
 
         <div class="ph-toolbar-row">
@@ -599,7 +655,7 @@ function renderHomeLayout() {
 
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <select id="ph-price-select" class="ph-select" aria-label="Khoảng giá">
-              ${PRICE_RANGES.map((r) => `<option value="${r.id}">${r.label}</option>`).join('')}
+              ${PRICE_RANGES.map((r) => `<option value="${r.id}">${r.label}</option>`).join("")}
             </select>
 
             <select id="ph-brand-select" class="ph-select" aria-label="Thương hiệu">
@@ -624,68 +680,84 @@ function renderHomeLayout() {
 }
 
 function bindEvents() {
-  document.querySelectorAll('[data-cat-chip]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.category = btn.getAttribute('data-cat-chip') || 'ALL';
+  document.querySelectorAll("[data-cat-chip]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.category = btn.getAttribute("data-cat-chip") || "ALL";
       applyFiltersAndRender(true);
     });
   });
 
-  document.querySelectorAll('[data-sort-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const val = btn.getAttribute('data-sort-tab') || 'ALL';
-      if (val === 'BEST_SELLER') {
-        state.tab = 'BEST_SELLER';
-        state.sort = 'BEST_SELLER';
-      } else if (val === 'ALL') {
-        state.tab = 'ALL';
-        state.sort = 'NEWEST';
+  document.querySelectorAll("[data-sort-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const val = btn.getAttribute("data-sort-tab") || "ALL";
+      if (val === "BEST_SELLER") {
+        state.tab = "BEST_SELLER";
+        state.sort = "BEST_SELLER";
+      } else if (val === "ALL") {
+        state.tab = "ALL";
+        state.sort = "NEWEST";
       } else {
-        state.tab = 'ALL';
+        state.tab = "ALL";
         state.sort = val;
       }
       applyFiltersAndRender(true);
     });
   });
 
-  document.getElementById('ph-price-select')?.addEventListener('change', (e) => {
-    state.priceRange = e.target.value;
-    applyFiltersAndRender(true);
-  });
+  document
+    .getElementById("ph-price-select")
+    ?.addEventListener("change", (e) => {
+      state.priceRange = e.target.value;
+      applyFiltersAndRender(true);
+    });
 
-  document.getElementById('ph-brand-select')?.addEventListener('change', (e) => {
-    state.brand = e.target.value;
-    applyFiltersAndRender(true);
-  });
+  document
+    .getElementById("ph-brand-select")
+    ?.addEventListener("change", (e) => {
+      state.brand = e.target.value;
+      applyFiltersAndRender(true);
+    });
 
-  document.getElementById('ph-reset-btn')?.addEventListener('click', resetFilters);
+  document
+    .getElementById("ph-reset-btn")
+    ?.addEventListener("click", resetFilters);
 
-  document.getElementById('header-search-form')?.addEventListener('submit', (e) => {
-    e.preventDefault();
-    state.keyword = document.getElementById('header-search-input')?.value || '';
-    applyFiltersAndRender(true);
-  });
+  document
+    .getElementById("header-search-form")
+    ?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.keyword =
+        document.getElementById("header-search-input")?.value || "";
+      applyFiltersAndRender(true);
+    });
 
-  document.getElementById('ph-products-grid')?.addEventListener('click', async (e) => {
-    const btn = e.target.closest('[data-add-cart]');
-    if (!btn) return;
-    const id = btn.getAttribute('data-add-cart');
-    const product = state.products.find((item) => String(item.id) === String(id));
-    if (!product) return;
+  document
+    .getElementById("ph-products-grid")
+    ?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-add-cart]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-add-cart");
+      const product = state.products.find(
+        (item) => String(item.id) === String(id),
+      );
+      if (!product) return;
 
-    if (typeof cartStore?.addItem === 'function') {
-      try {
-        await cartStore.addItem({ ...product, quantity: 1 });
-      } catch (error) {
-        showToast(error.message || 'Không thể thêm sản phẩm vào giỏ hàng', 'error');
-        return;
+      if (typeof cartStore?.addItem === "function") {
+        try {
+          await cartStore.addItem({ ...product, quantity: 1 });
+        } catch (error) {
+          showToast(
+            error.message || "Không thể thêm sản phẩm vào giỏ hàng",
+            "error",
+          );
+          return;
+        }
       }
-    }
-    renderHeader();
-    showToast(`Đã thêm "${product.name}" vào giỏ hàng`, 'success');
-  });
+      renderHeader();
+      showToast(`Đã thêm "${product.name}" vào giỏ hàng`, "success");
+    });
 
-  window.addEventListener('pagehide', () => {
+  window.addEventListener("pagehide", () => {
     if (sentinelObserver) sentinelObserver.disconnect();
   });
 }

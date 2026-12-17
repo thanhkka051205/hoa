@@ -4,26 +4,26 @@
  * - Khách hàng đăng nhập: Chỉ xem đơn hàng của chính mình (getMyOrders).
  * - Khách vãng lai: Tra cứu an toàn qua cặp [Mã đơn hàng + Số điện thoại], che mờ PII.
  */
-import { mountHeader } from '../../components/shared/header.js';
-import { mountFooter } from '../../components/shared/footer.js';
-import { API_CONFIG } from '../../config/apiConfig.js';
-import { apiClient } from '../../services/apiClient.js';
-import { authStore } from '../../stores/authStore.js';
-import { formatVND, formatDate } from '../../utils/format.js';
-import { esc } from '../../utils/dom.js';
-import { confirmDialog, openModal } from '../../components/shared/modal.js';
-import { toast } from '../../components/shared/toast.js';
-import { showFieldError, clearFieldError } from '../../utils/validate.js';
-import { renderBackendGapBanner } from '../../utils/backendGaps.js';
+import { mountHeader } from "../../components/shared/header.js";
+import { mountFooter } from "../../components/shared/footer.js";
+import { API_CONFIG } from "../../config/apiConfig.js";
+import { apiClient } from "../../services/apiClient.js";
+import { authStore } from "../../stores/authStore.js";
+import { formatVND, formatDate } from "../../utils/format.js";
+import { esc } from "../../utils/dom.js";
+import { confirmDialog, openModal } from "../../components/shared/modal.js";
+import { toast } from "../../components/shared/toast.js";
+import { showFieldError, clearFieldError } from "../../utils/validate.js";
+import { renderBackendGapBanner } from "../../utils/backendGaps.js";
 
-let activeTab = 'ALL';
+let activeTab = "ALL";
 let myOrders = [];
 let currentGuestOrder = null;
 
 // Chuẩn hóa đường dẫn ảnh sản phẩm đơn hàng
-const BACKEND_ORIGIN = API_CONFIG.BASE_URL.replace(/\/api\/?$/, '');
+const BACKEND_ORIGIN = API_CONFIG.BASE_URL.replace(/\/api\/?$/, "");
 function getOrderImageUrl(imagePath) {
-  if (!imagePath) return '';
+  if (!imagePath) return "";
 
   const path = String(imagePath).trim();
 
@@ -31,9 +31,8 @@ function getOrderImageUrl(imagePath) {
     return path;
   }
 
-  return `${BACKEND_ORIGIN}/${path.replace(/^\/+/, '')}`;
+  return `${BACKEND_ORIGIN}/${path.replace(/^\/+/, "")}`;
 }
-
 
 export async function initMyOrdersPage() {
   mountHeader();
@@ -56,19 +55,19 @@ export async function initMyOrdersPage() {
                 ? response.data.content
                 : [];
 
-        myOrders = ordersData.map(order => ({
+        myOrders = ordersData.map((order) => ({
           ...order,
           id: order.orderId ?? order.id,
-          status: String(order.status || 'PENDING').toUpperCase()
+          status: String(order.status || "PENDING").toUpperCase(),
         }));
       } else {
         myOrders = [];
         currentGuestOrder = null;
       }
     } catch (error) {
-      console.error('Lỗi tải lịch sử đơn hàng:', error);
+      console.error("Lỗi tải lịch sử đơn hàng:", error);
       myOrders = [];
-      toast.error(error.message || 'Không thể tải lịch sử đơn hàng.');
+      toast.error(error.message || "Không thể tải lịch sử đơn hàng.");
     }
 
     renderMyOrders();
@@ -80,24 +79,40 @@ export async function initMyOrdersPage() {
 }
 
 function renderMyOrders() {
-  const container = document.getElementById('my-orders-container');
+  const container = document.getElementById("my-orders-container");
   if (!container) return;
 
   const user = authStore.getUser();
 
   const statusMeta = {
-    PENDING: { label: 'Chờ xác nhận & Lắp đặt', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-    CONFIRMED: { label: 'Đã xác nhận', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
-    SHIPPING: { label: 'Đang vận chuyển & Lắp đặt', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-    COMPLETED: { label: 'Đã hoàn thành bàn giao', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-    CANCELLED: { label: 'Đã hủy đơn', color: 'bg-rose-100 text-rose-800 border-rose-200' }
+    PENDING: {
+      label: "Chờ xác nhận & Lắp đặt",
+      color: "bg-amber-100 text-amber-800 border-amber-200",
+    },
+    CONFIRMED: {
+      label: "Đã xác nhận",
+      color: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    },
+    SHIPPING: {
+      label: "Đang vận chuyển & Lắp đặt",
+      color: "bg-blue-100 text-blue-800 border-blue-200",
+    },
+    COMPLETED: {
+      label: "Đã hoàn thành bàn giao",
+      color: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    },
+    CANCELLED: {
+      label: "Đã hủy đơn",
+      color: "bg-rose-100 text-rose-800 border-rose-200",
+    },
   };
 
   // 1. TRƯỜNG HỢP KHÁCH HÀNG ĐÃ ĐĂNG NHẬP
   if (user) {
-    const filtered = activeTab === 'ALL'
-      ? myOrders
-      : myOrders.filter(o => o.status === activeTab);
+    const filtered =
+      activeTab === "ALL"
+        ? myOrders
+        : myOrders.filter((o) => o.status === activeTab);
 
     container.innerHTML = `
       <div class="space-y-6 max-w-4xl mx-auto pb-16">
@@ -121,29 +136,36 @@ function renderMyOrders() {
         <!-- Tabs trạng thái -->
         <div class="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 text-xs font-bold">
           ${[
-            { id: 'ALL', label: 'Tất cả' },
-            { id: 'PENDING', label: 'Chờ xử lý' },
-            { id: 'CONFIRMED', label: 'Đã xác nhận' },
-            { id: 'SHIPPING', label: 'Đang giao & lắp' },
-            { id: 'COMPLETED', label: 'Đã hoàn thành' },
-            { id: 'CANCELLED', label: 'Đã hủy' }
-          ].map(tab => `
+            { id: "ALL", label: "Tất cả" },
+            { id: "PENDING", label: "Chờ xử lý" },
+            { id: "CONFIRMED", label: "Đã xác nhận" },
+            { id: "SHIPPING", label: "Đang giao & lắp" },
+            { id: "COMPLETED", label: "Đã hoàn thành" },
+            { id: "CANCELLED", label: "Đã hủy" },
+          ]
+            .map(
+              (tab) => `
             <button
               type="button"
-              class="tab-btn px-4 py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${activeTab === tab.id ? 'bg-[#DC2626] text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}"
+              class="tab-btn px-4 py-2 rounded-xl transition-all whitespace-nowrap cursor-pointer ${activeTab === tab.id ? "bg-[#DC2626] text-white shadow-xs" : "text-slate-600 hover:bg-slate-100"}"
               data-tab="${tab.id}"
             >
               ${tab.label}
             </button>
-          `).join('')}
+          `,
+            )
+            .join("")}
         </div>
 
         <!-- Danh sách card đơn hàng -->
-        ${filtered.length > 0 ? `
+        ${
+          filtered.length > 0
+            ? `
           <div class="space-y-4">
-            ${filtered.map(order => renderOrderCard(order, statusMeta, true)).join('')}
+            ${filtered.map((order) => renderOrderCard(order, statusMeta, true)).join("")}
           </div>
-        ` : `
+        `
+            : `
           <div class="text-center py-20 bg-white rounded-2xl border border-slate-200 p-8 shadow-xs">
             <div class="w-16 h-16 rounded-2xl bg-red-50 text-[#DC2626] flex items-center justify-center mx-auto mb-4 border border-red-100">
               <i data-lucide="package-open" class="w-8 h-8"></i>
@@ -157,7 +179,8 @@ function renderMyOrders() {
               <span>Mua sắm ngay</span>
             </a>
           </div>
-        `}
+        `
+        }
       </div>
     `;
     bindOrderEvents();
@@ -234,7 +257,9 @@ function renderMyOrders() {
 
       <!-- Vùng hiển thị kết quả tra cứu của khách vãng lai -->
       <div id="guest-order-result">
-        ${currentGuestOrder ? `
+        ${
+          currentGuestOrder
+            ? `
           <div class="space-y-4">
             <div class="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-xs text-emerald-800">
               <span class="font-bold flex items-center gap-1.5">
@@ -245,7 +270,9 @@ function renderMyOrders() {
             </div>
             ${renderOrderCard(currentGuestOrder, statusMeta)}
           </div>
-        ` : ''}
+        `
+            : ""
+        }
       </div>
     </div>
   `;
@@ -262,7 +289,7 @@ function renderOrderCard(order, statusMeta, allowCancel = false) {
       <!-- Header card đơn hàng -->
       <div class="p-4 sm:p-5 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div class="flex items-center gap-3">
-          <span class="font-mono font-bold text-slate-900 text-sm">#DH${order.id} (${esc(order.orderCode || 'PH-' + order.id)})</span>
+          <span class="font-mono font-bold text-slate-900 text-sm">#DH${order.id} (${esc(order.orderCode || "PH-" + order.id)})</span>
           <span class="text-slate-400">·</span>
           <span class="text-slate-500 font-medium">Đặt ngày: ${formatDate(order.createdAt)}</span>
         </div>
@@ -274,27 +301,31 @@ function renderOrderCard(order, statusMeta, allowCancel = false) {
 
       <!-- Danh sách sản phẩm của đơn -->
       <div class="p-4 sm:p-5 space-y-3">
-        ${(order.items || []).map(item => `
+        ${(order.items || [])
+          .map(
+            (item) => `
           <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
             <div class="flex items-center gap-3 min-w-0">
               <div class="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 p-1 shrink-0 overflow-hidden flex items-center justify-center">
                 <img
                   src="${esc(getOrderImageUrl(item.image))}"
-                  alt="${esc(item.productName || '')}"
+                  alt="${esc(item.productName || "")}"
                   class="w-full h-full object-contain"
                   onerror="this.onerror=null; this.src='https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png';" 
                 />
               </div>
               <div class="space-y-0.5 min-w-0">
-                <p class="font-bold text-slate-900 truncate">${esc(item.productName || 'Thiết bị điện máy')}</p>
-                <p class="text-slate-400 text-[11px]">Quy cách: ${esc(item.spec || item.variantInfo || 'Tiêu chuẩn')}</p>
+                <p class="font-bold text-slate-900 truncate">${esc(item.productName || "Thiết bị điện máy")}</p>
+                <p class="text-slate-400 text-[11px]">Quy cách: ${esc(item.spec || item.variantInfo || "Tiêu chuẩn")}</p>
                 <p class="font-mono text-slate-600 font-semibold">SL: ${item.quantity} × ${formatVND(item.price || item.unitPrice || 0)}</p>
               </div>
             </div>
 
             <!-- Hiển thị Số seri xuất kho (Serial Number) nếu có -->
             <div class="flex flex-col sm:items-end gap-1 w-full sm:w-auto pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
-              ${(item.serialNo || order.serialNumber) ? `
+              ${
+                item.serialNo || order.serialNumber
+                  ? `
                 <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium">
                   <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
                   <span>Seri: <strong class="font-mono">${esc(item.serialNo || order.serialNumber)}</strong></span>
@@ -303,12 +334,16 @@ function renderOrderCard(order, statusMeta, allowCancel = false) {
                   <span>Tra cứu bảo hành</span>
                   <i data-lucide="arrow-right" class="w-3 h-3"></i>
                 </a>
-              ` : `
+              `
+                  : `
                 <span class="text-[11px] text-slate-400 italic">Số seri sẽ được kích hoạt khi bàn giao</span>
-              `}
+              `
+              }
             </div>
           </div>
-        `).join('')}
+        `,
+          )
+          .join("")}
       </div>
 
       <!-- Footer card đơn hàng: Tổng tiền & Nút hành động -->
@@ -329,7 +364,9 @@ function renderOrderCard(order, statusMeta, allowCancel = false) {
             Xem chi tiết
           </button>
 
-          ${allowCancel && order.status === 'PENDING' ? `
+          ${
+            allowCancel && order.status === "PENDING"
+              ? `
             <button
               type="button"
               class="btn-cancel-order px-3.5 py-1.5 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 font-bold text-xs transition-colors cursor-pointer"
@@ -337,27 +374,35 @@ function renderOrderCard(order, statusMeta, allowCancel = false) {
             >
               Hủy đơn
             </button>
-          ` : ''}
+          `
+              : ""
+          }
         </div>
       </div>
-      ${allowCancel && order.status !== 'PENDING' && order.status !== 'CANCELLED' ? `
+      ${
+        allowCancel &&
+        order.status !== "PENDING" &&
+        order.status !== "CANCELLED"
+          ? `
         <p class="px-4 pb-4 text-xs text-slate-500">Muốn thay đổi đơn hàng? Liên hệ cửa hàng: <a href="tel:0988123456" class="font-bold text-[#DC2626]">0988 123 456</a>.</p>
-      ` : ''}
+      `
+          : ""
+      }
     </div>
   `;
 }
 
 function bindGuestLookupEvents() {
-  const form = document.getElementById('guest-lookup-form');
-  const codeInp = document.getElementById('guest-order-code');
-  const phoneInp = document.getElementById('guest-phone');
-  const searchBtn = document.getElementById('btn-guest-search');
+  const form = document.getElementById("guest-lookup-form");
+  const codeInp = document.getElementById("guest-order-code");
+  const phoneInp = document.getElementById("guest-phone");
+  const searchBtn = document.getElementById("btn-guest-search");
 
-  [codeInp, phoneInp].forEach(inp => {
-    inp?.addEventListener('input', () => clearFieldError(inp));
+  [codeInp, phoneInp].forEach((inp) => {
+    inp?.addEventListener("input", () => clearFieldError(inp));
   });
 
-  document.querySelectorAll('.quick-fill-btn').forEach(btn => {
+  document.querySelectorAll(".quick-fill-btn").forEach((btn) => {
     btn.onclick = () => {
       if (codeInp) codeInp.value = btn.dataset.code;
       if (phoneInp) phoneInp.value = btn.dataset.phone;
@@ -375,11 +420,11 @@ function bindGuestLookupEvents() {
 
       let hasErr = false;
       if (!code) {
-        showFieldError(codeInp, 'Vui lòng nhập mã đơn hàng.');
+        showFieldError(codeInp, "Vui lòng nhập mã đơn hàng.");
         hasErr = true;
       }
       if (!phone) {
-        showFieldError(phoneInp, 'Vui lòng nhập số điện thoại đặt hàng.');
+        showFieldError(phoneInp, "Vui lòng nhập số điện thoại đặt hàng.");
         hasErr = true;
       }
 
@@ -397,10 +442,10 @@ function bindGuestLookupEvents() {
         currentGuestOrder = {
           ...response,
           id: response.orderId ?? response.id,
-          status: String(response.status || 'PENDING').toUpperCase()
+          status: String(response.status || "PENDING").toUpperCase(),
         };
 
-        toast.success('Tìm thấy đơn hàng!');
+        toast.success("Tìm thấy đơn hàng!");
         renderMyOrders();
       } catch (err) {
         searchBtn.disabled = false;
@@ -409,8 +454,11 @@ function bindGuestLookupEvents() {
           <span>Tra Cứu Đơn Hàng</span>
         `;
         window.lucide?.createIcons();
-        showFieldError(codeInp, err.message || 'Không tìm thấy đơn hàng phù hợp.');
-        toast.error(err.message || 'Không tìm thấy đơn hàng.');
+        showFieldError(
+          codeInp,
+          err.message || "Không tìm thấy đơn hàng phù hợp.",
+        );
+        toast.error(err.message || "Không tìm thấy đơn hàng.");
       }
     };
   }
@@ -418,7 +466,7 @@ function bindGuestLookupEvents() {
 
 function bindOrderEvents() {
   // 1. Chuyển tab
-  document.querySelectorAll('.tab-btn').forEach(btn => {
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.onclick = () => {
       activeTab = btn.dataset.tab;
       renderMyOrders();
@@ -426,10 +474,10 @@ function bindOrderEvents() {
   });
 
   // 2. Xem chi tiết đơn hàng
-  document.querySelectorAll('.btn-view-order-detail').forEach(btn => {
+  document.querySelectorAll(".btn-view-order-detail").forEach((btn) => {
     btn.onclick = async () => {
       const orderId = Number(btn.dataset.orderId);
-      let order = myOrders.find(o => o.id === orderId);
+      let order = myOrders.find((o) => o.id === orderId);
       if (!order && currentGuestOrder && currentGuestOrder.id === orderId) {
         order = currentGuestOrder;
       }
@@ -440,27 +488,31 @@ function bindOrderEvents() {
         bodyHtml: `
           <div class="space-y-4 text-xs">
             <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1 font-medium">
-              <p><span class="text-slate-500">Mã đơn:</span> <strong class="text-slate-900 font-mono">${esc(order.orderCode || 'PH-' + order.id)}</strong></p>
-              <p><span class="text-slate-500">Người nhận:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || 'Khách hàng')}</strong></p>
+              <p><span class="text-slate-500">Mã đơn:</span> <strong class="text-slate-900 font-mono">${esc(order.orderCode || "PH-" + order.id)}</strong></p>
+              <p><span class="text-slate-500">Người nhận:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || "Khách hàng")}</strong></p>
               <p><span class="text-slate-500">Điện thoại:</span> <strong class="text-slate-900 font-mono">${esc(order.phone || order.receiverPhone)}</strong></p>
               <p><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress)}</strong></p>
-              <p><span class="text-slate-500">Phương thức:</span> <strong class="text-slate-900">${order.paymentMethod === 'VIETQR' || order.paymentMethod === 'BANK_TRANSFER' ? 'Chuyển khoản ngân hàng' : 'COD khi giao hàng'}</strong></p>
-              ${order.couponCode ? `<p><span class="text-slate-500">Voucher:</span> <strong class="text-slate-900">${esc(order.couponCode)}</strong> · Giảm ${formatVND(order.discountAmount || 0)}</p>` : ''}
-              ${order.notes ? `<p><span class="text-slate-500">Ghi chú lắp đặt:</span> <span class="text-slate-700 italic">${esc(order.notes)}</span></p>` : ''}
+              <p><span class="text-slate-500">Phương thức:</span> <strong class="text-slate-900">${order.paymentMethod === "VIETQR" || order.paymentMethod === "BANK_TRANSFER" ? "Chuyển khoản ngân hàng" : "COD khi giao hàng"}</strong></p>
+              ${order.couponCode ? `<p><span class="text-slate-500">Voucher:</span> <strong class="text-slate-900">${esc(order.couponCode)}</strong> · Giảm ${formatVND(order.discountAmount || 0)}</p>` : ""}
+              ${order.notes ? `<p><span class="text-slate-500">Ghi chú lắp đặt:</span> <span class="text-slate-700 italic">${esc(order.notes)}</span></p>` : ""}
             </div>
 
             <div class="border border-slate-200 rounded-xl divide-y divide-slate-100 p-2">
-              ${(order.items || []).map(i => `
+              ${(order.items || [])
+                .map(
+                  (i) => `
                 <div class="p-2 flex justify-between items-center">
                   <div>
                     <p class="font-bold text-slate-800">${esc(i.productName)}</p>
-                    <p class="text-slate-400 text-[11px]">SL: ${i.quantity} ${i.spec || i.variantInfo ? `• ${esc(i.spec || i.variantInfo)}` : ''}</p>
-                    ${order.status === 'COMPLETED' && i.serialNo ? `<p class="text-[10px] text-emerald-600 font-mono font-bold">Seri: ${esc(i.serialNo)}</p>` : ''}
-                    ${order.status === 'COMPLETED' && (i.warrantyStartDate || i.warrantyEndDate) ? `<p class="text-[10px] text-slate-500">Bảo hành: ${esc(i.warrantyStartDate || '—')} đến ${esc(i.warrantyEndDate || '—')}</p>` : ''}
+                    <p class="text-slate-400 text-[11px]">SL: ${i.quantity} ${i.spec || i.variantInfo ? `• ${esc(i.spec || i.variantInfo)}` : ""}</p>
+                    ${order.status === "COMPLETED" && i.serialNo ? `<p class="text-[10px] text-emerald-600 font-mono font-bold">Seri: ${esc(i.serialNo)}</p>` : ""}
+                    ${order.status === "COMPLETED" && (i.warrantyStartDate || i.warrantyEndDate) ? `<p class="text-[10px] text-slate-500">Bảo hành: ${esc(i.warrantyStartDate || "—")} đến ${esc(i.warrantyEndDate || "—")}</p>` : ""}
                   </div>
                   <span class="font-mono font-bold text-slate-900">${formatVND((i.price || i.unitPrice || 0) * i.quantity)}</span>
                 </div>
-              `).join('')}
+              `,
+                )
+                .join("")}
             </div>
 
             <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
@@ -469,29 +521,29 @@ function bindOrderEvents() {
             </div>
           </div>
         `,
-        maxWidth: '460px'
+        maxWidth: "460px",
       });
     };
   });
 
   // 3. Hủy đơn
-  document.querySelectorAll('.btn-cancel-order').forEach(btn => {
+  document.querySelectorAll(".btn-cancel-order").forEach((btn) => {
     btn.onclick = async () => {
       const orderId = Number(btn.dataset.orderId);
 
       const ok = await confirmDialog({
-        title: 'Hủy đơn hàng',
+        title: "Hủy đơn hàng",
         message: `Bạn có chắc chắn muốn hủy đơn hàng #DH${orderId} không?`,
-        confirmText: 'Xác nhận hủy',
-        cancelText: 'Giữ lại',
-        danger: true
+        confirmText: "Xác nhận hủy",
+        cancelText: "Giữ lại",
+        danger: true,
       });
 
       if (!ok) return;
 
       try {
         btn.disabled = true;
-        btn.textContent = 'Đang hủy...';
+        btn.textContent = "Đang hủy...";
 
         // Gọi API Backend để hủy đơn trong Database
         await apiClient.cancelOrder(orderId);
@@ -507,18 +559,17 @@ function bindOrderEvents() {
               ? response.content
               : [];
 
-        myOrders = ordersData.map(order => ({
+        myOrders = ordersData.map((order) => ({
           ...order,
           id: order.orderId ?? order.id,
-          status: String(order.status || 'PENDING').toUpperCase()
+          status: String(order.status || "PENDING").toUpperCase(),
         }));
 
         toast.success(`Đã hủy đơn hàng #DH${orderId}`);
 
         renderMyOrders();
-
       } catch (error) {
-        console.error('Lỗi hủy đơn hàng:', error);
+        console.error("Lỗi hủy đơn hàng:", error);
         if (error?.status === 409) {
           try {
             const refreshed = await apiClient.getMyOrders();
@@ -527,21 +578,24 @@ function bindOrderEvents() {
               : Array.isArray(refreshed?.data)
                 ? refreshed.data
                 : [];
-            myOrders = currentOrders.map(order => ({
+            myOrders = currentOrders.map((order) => ({
               ...order,
               id: order.orderId ?? order.id,
-              status: String(order.status || 'PENDING').toUpperCase()
+              status: String(order.status || "PENDING").toUpperCase(),
             }));
             renderMyOrders();
           } catch (refreshError) {
-            console.error('Không thể tải trạng thái đơn hàng mới nhất:', refreshError);
+            console.error(
+              "Không thể tải trạng thái đơn hàng mới nhất:",
+              refreshError,
+            );
           }
         }
-        toast.error(error.message || 'Không thể hủy đơn hàng.');
+        toast.error(error.message || "Không thể hủy đơn hàng.");
 
         if (btn.isConnected) {
           btn.disabled = false;
-          btn.textContent = 'Hủy đơn';
+          btn.textContent = "Hủy đơn";
         }
       }
     };

@@ -7,15 +7,18 @@
  * - Bổ sung Mobile Sticky Bottom Bar đặt hàng chuẩn UI-02 (giá + Thêm giỏ + Mua ngay).
  * - Bổ sung Lightbox Modal phóng to ảnh sản phẩm điện máy.
  */
-import { mountHeader } from '../../components/shared/header.js';
-import { mountFooter } from '../../components/shared/footer.js';
-import { mockService } from '../../services/mockService.js';
-import { formatVND } from '../../utils/format.js';
-import { esc, getQueryParam } from '../../utils/dom.js';
-import { cartStore } from '../../stores/cartStore.js';
-import { toast } from '../../components/shared/toast.js';
-import { openModal } from '../../components/shared/modal.js';
-import { renderGapBadge, renderMissingImageBox } from '../../utils/backendGaps.js';
+import { mountHeader } from "../../components/shared/header.js";
+import { mountFooter } from "../../components/shared/footer.js";
+import { mockService } from "../../services/mockService.js";
+import { formatVND } from "../../utils/format.js";
+import { esc, getQueryParam } from "../../utils/dom.js";
+import { cartStore } from "../../stores/cartStore.js";
+import { toast } from "../../components/shared/toast.js";
+import { openModal } from "../../components/shared/modal.js";
+import {
+  renderGapBadge,
+  renderMissingImageBox,
+} from "../../utils/backendGaps.js";
 
 let product = null;
 let selectedVariant = null;
@@ -27,7 +30,7 @@ export async function initProductDetailPage() {
   mountFooter();
   await cartStore.ensureLoaded();
 
-  const id = Number(getQueryParam('id'));
+  const id = Number(getQueryParam("id"));
   if (!id) {
     renderNotFound();
     return;
@@ -47,7 +50,7 @@ export async function initProductDetailPage() {
 }
 
 function renderNotFound() {
-  const container = document.getElementById('product-detail-container');
+  const container = document.getElementById("product-detail-container");
   if (!container) return;
 
   container.innerHTML = `
@@ -67,49 +70,67 @@ function renderNotFound() {
 }
 
 function renderInitialDetail() {
-  const container = document.getElementById('product-detail-container');
+  const container = document.getElementById("product-detail-container");
   if (!container || !product) return;
 
-  const currentImage = product.images?.[activeImageIndex] || product.images?.[0] || 'https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png';
+  const currentImage =
+    product.images?.[activeImageIndex] ||
+    product.images?.[0] ||
+    "https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png";
 
-  const specs = [...new Set(product.variants?.map(v => v.spec || v.storage).filter(Boolean))];
-  const colors = [...new Set(product.variants?.map(v => v.color).filter(Boolean))];
+  const specs = [
+    ...new Set(
+      product.variants?.map((v) => v.spec || v.storage).filter(Boolean),
+    ),
+  ];
+  const colors = [
+    ...new Set(product.variants?.map((v) => v.color).filter(Boolean)),
+  ];
 
   const categoryNameMap = {
-    1: 'Ti vi',
-    2: 'Điều hòa',
-    3: 'Tủ lạnh',
-    4: 'Quạt',
-    5: 'Nồi cơm điện',
-    6: 'Smart Tivi 4K',
-    7: 'Tivi OLED & QLED',
-    8: 'Điều hòa 1 chiều Inverter',
-    9: 'Điều hòa 2 chiều Inverter',
-    10: 'Tủ lạnh Ngăn đá trên',
-    11: 'Tủ lạnh Side by Side',
-    12: 'Tủ lạnh Mini',
-    13: 'Quạt đứng & Quạt cây',
-    14: 'Quạt treo tường',
-    15: 'Quạt điều hòa hơi nước',
-    16: 'Nồi cơm điện tử',
-    17: 'Nồi cơm cao tần (IH)',
-    18: 'Nồi cơm điện cơ'
+    1: "Ti vi",
+    2: "Điều hòa",
+    3: "Tủ lạnh",
+    4: "Quạt",
+    5: "Nồi cơm điện",
+    6: "Smart Tivi 4K",
+    7: "Tivi OLED & QLED",
+    8: "Điều hòa 1 chiều Inverter",
+    9: "Điều hòa 2 chiều Inverter",
+    10: "Tủ lạnh Ngăn đá trên",
+    11: "Tủ lạnh Side by Side",
+    12: "Tủ lạnh Mini",
+    13: "Quạt đứng & Quạt cây",
+    14: "Quạt treo tường",
+    15: "Quạt điều hòa hơi nước",
+    16: "Nồi cơm điện tử",
+    17: "Nồi cơm cao tần (IH)",
+    18: "Nồi cơm điện cơ",
   };
-  const catName = categoryNameMap[product.categoryId] || 'Thiết bị gia dụng';
+  const catName = categoryNameMap[product.categoryId] || "Thiết bị gia dụng";
 
   // Xác định nhãn hiển thị biến thể thông minh theo ngành hàng
-  let specLabel = 'Phiên bản / Quy cách:';
+  let specLabel = "Phiên bản / Quy cách:";
   const catId = Number(product.categoryId);
-  if ([1, 6, 7].includes(catId) || specs.some(s => /inch|màn hình/i.test(s))) {
-    specLabel = 'Kích thước màn hình:';
-  } else if ([2, 8, 9].includes(catId) || specs.some(s => /btu|hp|ngựa/i.test(s))) {
-    specLabel = 'Công suất làm lạnh:';
-  } else if ([3, 10, 11, 12].includes(catId) || specs.some(s => /lít|\bl\b/i.test(s))) {
-    specLabel = 'Dung tích tủ:';
+  if (
+    [1, 6, 7].includes(catId) ||
+    specs.some((s) => /inch|màn hình/i.test(s))
+  ) {
+    specLabel = "Kích thước màn hình:";
+  } else if (
+    [2, 8, 9].includes(catId) ||
+    specs.some((s) => /btu|hp|ngựa/i.test(s))
+  ) {
+    specLabel = "Công suất làm lạnh:";
+  } else if (
+    [3, 10, 11, 12].includes(catId) ||
+    specs.some((s) => /lít|\bl\b/i.test(s))
+  ) {
+    specLabel = "Dung tích tủ:";
   } else if ([5, 16, 17, 18].includes(catId)) {
-    specLabel = 'Dung tích nồi:';
+    specLabel = "Dung tích nồi:";
   } else if ([4, 13, 14, 15].includes(catId)) {
-    specLabel = 'Loại quạt / Công suất:';
+    specLabel = "Loại quạt / Công suất:";
   }
 
   container.innerHTML = `
@@ -154,20 +175,28 @@ function renderInitialDetail() {
             <!-- Badges góc trên bên phải: Bảo hành & Trả góp / Quản lý Seri -->
             <div class="absolute top-3 right-3 z-10 flex flex-col items-end gap-1">
               <div class="flex items-center gap-1.5">
-                ${product.warrantyMonths ? `
+                ${
+                  product.warrantyMonths
+                    ? `
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 text-white shadow-xs">
                     BH ${product.warrantyMonths}T
                   </span>
-                ` : ''}
-                ${product.trackSerial ? `
+                `
+                    : ""
+                }
+                ${
+                  product.trackSerial
+                    ? `
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-600 text-white shadow-xs" title="Sản phẩm quản lý theo số Seri chính hãng">
                     Quản lý Seri
                   </span>
-                ` : `
+                `
+                    : `
                   <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500 text-white shadow-xs">
                     Trả góp 0%
                   </span>
-                `}
+                `
+                }
                 <div class="w-7 h-7 rounded-lg bg-black/40 text-white flex items-center justify-center backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity">
                   <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
                 </div>
@@ -176,19 +205,27 @@ function renderInitialDetail() {
           </div>
 
           <!-- Dải ảnh nhỏ Thumbnail -->
-          ${product.images?.length > 1 ? `
+          ${
+            product.images?.length > 1
+              ? `
             <div class="grid grid-cols-4 gap-2.5" id="thumbnail-grid">
-              ${product.images.map((img, idx) => `
+              ${product.images
+                .map(
+                  (img, idx) => `
                 <button
                   type="button"
-                  class="thumb-btn aspect-square rounded-xl overflow-hidden border-2 transition-all bg-white p-1 cursor-pointer ${idx === activeImageIndex ? 'border-[#DC2626] shadow-xs' : 'border-slate-200 opacity-70 hover:opacity-100'}"
+                  class="thumb-btn aspect-square rounded-xl overflow-hidden border-2 transition-all bg-white p-1 cursor-pointer ${idx === activeImageIndex ? "border-[#DC2626] shadow-xs" : "border-slate-200 opacity-70 hover:opacity-100"}"
                   data-index="${idx}"
                 >
                   <img src="${esc(img)}" alt="Ảnh ${idx + 1}" class="w-full h-full object-contain" />
                 </button>
-              `).join('')}
+              `,
+                )
+                .join("")}
             </div>
-          ` : ''}
+          `
+              : ""
+          }
         </div>
 
         <!-- Khối Đặc điểm nổi bật -->
@@ -225,7 +262,7 @@ function renderInitialDetail() {
             </span>
             <div class="flex items-center gap-1 text-amber-500 text-xs font-bold">
               <i data-lucide="star" class="w-3.5 h-3.5 fill-amber-400 text-amber-400"></i>
-              <span>${product.promo?.rating || '5.0'}</span>
+              <span>${product.promo?.rating || "5.0"}</span>
               <span class="text-slate-400 font-normal">(${product.promo?.reviewCount || 48} đánh giá thực tế)</span>
             </div>
             <span class="text-xs text-slate-400 font-mono ml-auto">Mã SP: #${product.id}</span>
@@ -235,60 +272,75 @@ function renderInitialDetail() {
             ${esc(product.name)}
           </h1>
           <p class="text-xs text-slate-600 mt-2 leading-relaxed">
-            ${esc(product.description || 'Sản phẩm điện máy chính hãng tại Cửa Hàng Pha Hằng, đầy đủ tem mác xuất xưởng.')}
+            ${esc(product.description || "Sản phẩm điện máy chính hãng tại Cửa Hàng Pha Hằng, đầy đủ tem mác xuất xưởng.")}
           </p>
         </div>
 
         <!-- 1. Chọn Quy cách / Kích thước / Công suất / Dung tích -->
-        ${specs.length > 0 ? `
+        ${
+          specs.length > 0
+            ? `
           <div class="space-y-2">
             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
               ${esc(specLabel)}
             </label>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5" id="spec-options-grid">
-              ${specs.map(sp => {
-                const isSelected = (selectedVariant?.spec || selectedVariant?.storage) === sp;
-                const v = product.variants.find(x => (x.spec || x.storage) === sp);
-                return `
+              ${specs
+                .map((sp) => {
+                  const isSelected =
+                    (selectedVariant?.spec || selectedVariant?.storage) === sp;
+                  const v = product.variants.find(
+                    (x) => (x.spec || x.storage) === sp,
+                  );
+                  return `
                   <button
                     type="button"
-                    class="spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${isSelected ? 'bg-red-50/70 border-[#DC2626] text-[#DC2626] ring-1 ring-[#DC2626]' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}"
+                    class="spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${isSelected ? "bg-red-50/70 border-[#DC2626] text-[#DC2626] ring-1 ring-[#DC2626]" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}"
                     data-spec="${esc(sp)}"
                   >
                     <span class="text-xs font-bold">${esc(sp)}</span>
-                    <span class="text-[11px] font-mono mt-0.5 ${isSelected ? 'font-bold text-[#DC2626]' : 'text-slate-500'}">
+                    <span class="text-[11px] font-mono mt-0.5 ${isSelected ? "font-bold text-[#DC2626]" : "text-slate-500"}">
                       ${formatVND(v?.price || 0)}
                     </span>
                   </button>
                 `;
-              }).join('')}
+                })
+                .join("")}
             </div>
           </div>
-        ` : ''}
+        `
+            : ""
+        }
 
         <!-- 2. Chọn Màu sắc (nếu có) -->
-        ${colors.length > 0 ? `
+        ${
+          colors.length > 0
+            ? `
           <div class="space-y-2">
             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
               Màu sắc thiết bị:
             </label>
             <div class="flex flex-wrap gap-2" id="color-options-wrap">
-              ${colors.map(col => {
-                const isSelected = selectedVariant?.color === col;
-                return `
+              ${colors
+                .map((col) => {
+                  const isSelected = selectedVariant?.color === col;
+                  return `
                   <button
                     type="button"
-                    class="color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${isSelected ? 'bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}"
+                    class="color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${isSelected ? "bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}"
                     data-color="${esc(col)}"
                   >
-                    <span class="w-3 h-3 rounded-full border border-slate-300" style="background-color: ${col.toLowerCase().includes('đen') ? '#000' : col.toLowerCase().includes('trắng') ? '#fff' : col.toLowerCase().includes('bạc') ? '#ccc' : col.toLowerCase().includes('vàng') ? '#d4af37' : col.toLowerCase().includes('xám') ? '#6b7280' : '#e2e8f0'};"></span>
+                    <span class="w-3 h-3 rounded-full border border-slate-300" style="background-color: ${col.toLowerCase().includes("đen") ? "#000" : col.toLowerCase().includes("trắng") ? "#fff" : col.toLowerCase().includes("bạc") ? "#ccc" : col.toLowerCase().includes("vàng") ? "#d4af37" : col.toLowerCase().includes("xám") ? "#6b7280" : "#e2e8f0"};"></span>
                     <span>${esc(col)}</span>
                   </button>
                 `;
-              }).join('')}
+                })
+                .join("")}
             </div>
           </div>
-        ` : ''}
+        `
+            : ""
+        }
 
         <!-- 3. Khối hiển thị Giá tiền & Khuyến mãi (Chuẩn SRS UI-04) -->
         <div class="bg-red-50/50 border border-red-100 rounded-2xl p-4 sm:p-5 space-y-3">
@@ -305,7 +357,9 @@ function renderInitialDetail() {
           </div>
 
           <!-- Quà tặng kèm theo (promo.gift) -->
-          ${product.promo?.gift ? `
+          ${
+            product.promo?.gift
+              ? `
             <div class="p-2.5 bg-amber-50/90 border border-amber-200/90 rounded-xl flex items-start gap-2 text-xs text-amber-900">
               <i data-lucide="gift" class="w-4 h-4 text-amber-600 mt-0.5 shrink-0"></i>
               <div>
@@ -313,7 +367,9 @@ function renderInitialDetail() {
                 <span class="font-medium ml-1">${esc(product.promo.gift)}</span>
               </div>
             </div>
-          ` : ''}
+          `
+              : ""
+          }
 
           <div class="flex items-center gap-2 pt-2 border-t border-red-100/60 text-xs text-[#DC2626] font-semibold">
             <i data-lucide="sparkles" class="w-4 h-4 shrink-0"></i>
@@ -392,26 +448,26 @@ function renderInitialDetail() {
             </div>
             <div class="grid grid-cols-3 p-3 bg-slate-50 font-medium">
               <span class="text-slate-500">Quy cách / Phiên bản:</span>
-              <span id="table-variant-spec" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.spec || selectedVariant?.storage || 'Tiêu chuẩn')}</span>
+              <span id="table-variant-spec" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.spec || selectedVariant?.storage || "Tiêu chuẩn")}</span>
             </div>
             <div class="grid grid-cols-3 p-3 font-medium">
               <span class="text-slate-500">Màu sắc thiết bị:</span>
-              <span id="table-variant-color" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.color || 'Mặc định')}</span>
+              <span id="table-variant-color" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.color || "Mặc định")}</span>
             </div>
             <div class="grid grid-cols-3 p-3 bg-slate-50 font-medium">
               <span class="text-slate-500">Thời hạn bảo hành:</span>
-              <span class="col-span-2 font-bold text-slate-800">${product.warrantyMonths ? `${product.warrantyMonths} Tháng chính hãng` : 'Theo chính sách hãng'}</span>
+              <span class="col-span-2 font-bold text-slate-800">${product.warrantyMonths ? `${product.warrantyMonths} Tháng chính hãng` : "Theo chính sách hãng"}</span>
             </div>
             <div class="grid grid-cols-3 p-3 font-medium">
               <span class="text-slate-500">Quản lý theo Số Seri:</span>
-              <span class="col-span-2 font-bold ${product.trackSerial ? 'text-blue-600' : 'text-slate-600'}">
-                ${product.trackSerial ? 'Có (Quản lý và kích hoạt qua số Seri điện tử)' : 'Không quản lý Seri'}
+              <span class="col-span-2 font-bold ${product.trackSerial ? "text-blue-600" : "text-slate-600"}">
+                ${product.trackSerial ? "Có (Quản lý và kích hoạt qua số Seri điện tử)" : "Không quản lý Seri"}
               </span>
             </div>
             <div class="grid grid-cols-3 p-3 bg-slate-50 font-medium">
               <span class="text-slate-500">Trạng thái kinh doanh:</span>
-              <span class="col-span-2 font-bold ${product.isVisible !== false ? 'text-emerald-600' : 'text-slate-400'}">
-                ${product.isVisible !== false ? 'Đang kinh doanh' : 'Tạm ẩn / Ngừng kinh doanh'}
+              <span class="col-span-2 font-bold ${product.isVisible !== false ? "text-emerald-600" : "text-slate-400"}">
+                ${product.isVisible !== false ? "Đang kinh doanh" : "Tạm ẩn / Ngừng kinh doanh"}
               </span>
             </div>
             <div class="grid grid-cols-3 p-3 font-medium">
@@ -435,7 +491,7 @@ function renderInitialDetail() {
     >
       <div class="min-w-0 flex-1">
         <p id="sticky-variant-title" class="text-[11px] text-slate-500 truncate font-semibold">
-          ${esc(selectedVariant?.spec || selectedVariant?.storage || '')} ${esc(selectedVariant?.color || '')}
+          ${esc(selectedVariant?.spec || selectedVariant?.storage || "")} ${esc(selectedVariant?.color || "")}
         </p>
         <p id="sticky-price" class="text-base font-black font-mono text-[#DC2626] leading-tight">
           ${formatVND(selectedVariant?.price || 0)}
@@ -477,146 +533,166 @@ function patchProductUI() {
 
   const currentPrice = selectedVariant.price || 0;
   const listPrice = selectedVariant.listPrice || null;
-  const discountPercent = (listPrice && listPrice > currentPrice)
-    ? Math.round(((listPrice - currentPrice) / listPrice) * 100)
-    : null;
+  const discountPercent =
+    listPrice && listPrice > currentPrice
+      ? Math.round(((listPrice - currentPrice) / listPrice) * 100)
+      : null;
   const isOutOfStock = (selectedVariant.stockQty || 0) <= 0;
 
   // 1. Cập nhật ảnh chính
-  const mainImg = document.getElementById('main-product-image');
-  const currentImgUrl = product.images?.[activeImageIndex] || product.images?.[0];
+  const mainImg = document.getElementById("main-product-image");
+  const currentImgUrl =
+    product.images?.[activeImageIndex] || product.images?.[0];
   if (mainImg && currentImgUrl) {
     mainImg.src = currentImgUrl;
   }
 
   // 2. Cập nhật thumbnail borders
-  document.querySelectorAll('.thumb-btn').forEach((btn, idx) => {
+  document.querySelectorAll(".thumb-btn").forEach((btn, idx) => {
     if (idx === activeImageIndex) {
-      btn.className = 'thumb-btn aspect-square rounded-xl overflow-hidden border-2 border-[#DC2626] shadow-xs transition-all bg-white p-1 cursor-pointer';
+      btn.className =
+        "thumb-btn aspect-square rounded-xl overflow-hidden border-2 border-[#DC2626] shadow-xs transition-all bg-white p-1 cursor-pointer";
     } else {
-      btn.className = 'thumb-btn aspect-square rounded-xl overflow-hidden border-2 border-slate-200 opacity-70 hover:opacity-100 transition-all bg-white p-1 cursor-pointer';
+      btn.className =
+        "thumb-btn aspect-square rounded-xl overflow-hidden border-2 border-slate-200 opacity-70 hover:opacity-100 transition-all bg-white p-1 cursor-pointer";
     }
   });
 
   // 3. Cập nhật các nút phiên bản (Spec/Dung tích/Công suất)
-  document.querySelectorAll('.spec-btn').forEach(btn => {
+  document.querySelectorAll(".spec-btn").forEach((btn) => {
     const sp = btn.dataset.spec;
     const isSelected = (selectedVariant.spec || selectedVariant.storage) === sp;
     if (isSelected) {
-      btn.className = 'spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between bg-red-50/70 border-[#DC2626] text-[#DC2626] ring-1 ring-[#DC2626]';
-      btn.querySelector('.font-mono')?.classList.add('font-bold', 'text-[#DC2626]');
-      btn.querySelector('.font-mono')?.classList.remove('text-slate-500');
+      btn.className =
+        "spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between bg-red-50/70 border-[#DC2626] text-[#DC2626] ring-1 ring-[#DC2626]";
+      btn
+        .querySelector(".font-mono")
+        ?.classList.add("font-bold", "text-[#DC2626]");
+      btn.querySelector(".font-mono")?.classList.remove("text-slate-500");
     } else {
-      btn.className = 'spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between bg-white border-slate-200 text-slate-700 hover:bg-slate-50';
-      btn.querySelector('.font-mono')?.classList.remove('font-bold', 'text-[#DC2626]');
-      btn.querySelector('.font-mono')?.classList.add('text-slate-500');
+      btn.className =
+        "spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between bg-white border-slate-200 text-slate-700 hover:bg-slate-50";
+      btn
+        .querySelector(".font-mono")
+        ?.classList.remove("font-bold", "text-[#DC2626]");
+      btn.querySelector(".font-mono")?.classList.add("text-slate-500");
     }
   });
 
   // 4. Cập nhật các nút màu sắc
-  document.querySelectorAll('.color-btn').forEach(btn => {
+  document.querySelectorAll(".color-btn").forEach((btn) => {
     const col = btn.dataset.color;
     const isSelected = selectedVariant.color === col;
     if (isSelected) {
-      btn.className = 'color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]';
+      btn.className =
+        "color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]";
     } else {
-      btn.className = 'color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border-slate-200 text-slate-700 hover:bg-slate-50';
+      btn.className =
+        "color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border-slate-200 text-slate-700 hover:bg-slate-50";
     }
   });
 
   // 5. Cập nhật giá bán và giảm giá
-  const mainPriceEl = document.getElementById('price-display-main');
-  const listPriceEl = document.getElementById('price-display-list');
-  const savePriceEl = document.getElementById('price-display-save');
-  const badgeDiscount = document.getElementById('badge-discount');
+  const mainPriceEl = document.getElementById("price-display-main");
+  const listPriceEl = document.getElementById("price-display-list");
+  const savePriceEl = document.getElementById("price-display-save");
+  const badgeDiscount = document.getElementById("badge-discount");
 
   if (mainPriceEl) mainPriceEl.textContent = formatVND(currentPrice);
 
   if (listPrice && listPrice > currentPrice) {
     if (listPriceEl) {
       listPriceEl.textContent = formatVND(listPrice);
-      listPriceEl.classList.remove('hidden');
+      listPriceEl.classList.remove("hidden");
     }
     if (savePriceEl) {
       savePriceEl.textContent = `Tiết kiệm ${formatVND(listPrice - currentPrice)}`;
-      savePriceEl.classList.remove('hidden');
+      savePriceEl.classList.remove("hidden");
     }
     if (badgeDiscount && discountPercent) {
       badgeDiscount.textContent = `-${discountPercent}%`;
-      badgeDiscount.classList.remove('hidden');
+      badgeDiscount.classList.remove("hidden");
     }
   } else {
-    listPriceEl?.classList.add('hidden');
-    savePriceEl?.classList.add('hidden');
-    badgeDiscount?.classList.add('hidden');
+    listPriceEl?.classList.add("hidden");
+    savePriceEl?.classList.add("hidden");
+    badgeDiscount?.classList.add("hidden");
   }
 
   // 6. Cập nhật tồn kho & Trạng thái nút mua
-  const stockEl = document.getElementById('stock-display');
+  const stockEl = document.getElementById("stock-display");
   if (stockEl) {
     stockEl.textContent = isOutOfStock
-      ? '(Tạm thời hết hàng)'
+      ? "(Tạm thời hết hàng)"
       : `(Còn ${selectedVariant.stockQty || 0} sản phẩm sẵn có)`;
   }
 
-  const btnBuyNow = document.getElementById('btn-buy-now');
-  const btnAddToCart = document.getElementById('btn-add-to-cart');
-  const btnStickyBuy = document.getElementById('btn-sticky-buy-now');
-  const btnStickyAdd = document.getElementById('btn-sticky-add-cart');
+  const btnBuyNow = document.getElementById("btn-buy-now");
+  const btnAddToCart = document.getElementById("btn-add-to-cart");
+  const btnStickyBuy = document.getElementById("btn-sticky-buy-now");
+  const btnStickyAdd = document.getElementById("btn-sticky-add-cart");
 
   if (isOutOfStock) {
     if (btnBuyNow) {
       btnBuyNow.disabled = true;
-      btnBuyNow.classList.add('opacity-50', 'pointer-events-none');
-      btnBuyNow.innerHTML = '<span>TẠM HẾT HÀNG</span>';
+      btnBuyNow.classList.add("opacity-50", "pointer-events-none");
+      btnBuyNow.innerHTML = "<span>TẠM HẾT HÀNG</span>";
     }
     if (btnAddToCart) {
       btnAddToCart.disabled = true;
-      btnAddToCart.classList.add('opacity-50', 'pointer-events-none');
+      btnAddToCart.classList.add("opacity-50", "pointer-events-none");
     }
     if (btnStickyBuy) {
       btnStickyBuy.disabled = true;
-      btnStickyBuy.classList.add('opacity-50', 'pointer-events-none');
-      btnStickyBuy.textContent = 'HẾT HÀNG';
+      btnStickyBuy.classList.add("opacity-50", "pointer-events-none");
+      btnStickyBuy.textContent = "HẾT HÀNG";
     }
     if (btnStickyAdd) {
       btnStickyAdd.disabled = true;
-      btnStickyAdd.classList.add('opacity-50', 'pointer-events-none');
+      btnStickyAdd.classList.add("opacity-50", "pointer-events-none");
     }
   } else {
     if (btnBuyNow) {
       btnBuyNow.disabled = false;
-      btnBuyNow.classList.remove('opacity-50', 'pointer-events-none');
-      btnBuyNow.innerHTML = '<span>MUA NGAY</span><span class="text-[11px] font-normal opacity-90">Giao hàng và lắp đặt siêu tốc 2h</span>';
+      btnBuyNow.classList.remove("opacity-50", "pointer-events-none");
+      btnBuyNow.innerHTML =
+        '<span>MUA NGAY</span><span class="text-[11px] font-normal opacity-90">Giao hàng và lắp đặt siêu tốc 2h</span>';
     }
     if (btnAddToCart) {
       btnAddToCart.disabled = false;
-      btnAddToCart.classList.remove('opacity-50', 'pointer-events-none');
+      btnAddToCart.classList.remove("opacity-50", "pointer-events-none");
     }
     if (btnStickyBuy) {
       btnStickyBuy.disabled = false;
-      btnStickyBuy.classList.remove('opacity-50', 'pointer-events-none');
-      btnStickyBuy.textContent = 'MUA NGAY';
+      btnStickyBuy.classList.remove("opacity-50", "pointer-events-none");
+      btnStickyBuy.textContent = "MUA NGAY";
     }
     if (btnStickyAdd) {
       btnStickyAdd.disabled = false;
-      btnStickyAdd.classList.remove('opacity-50', 'pointer-events-none');
+      btnStickyAdd.classList.remove("opacity-50", "pointer-events-none");
     }
   }
 
   // 7. Cập nhật Bảng Thông Số Kỹ Thuật (Reactive specs table)
-  const skuEl = document.getElementById('table-variant-sku');
-  const specEl = document.getElementById('table-variant-spec');
-  const colorEl = document.getElementById('table-variant-color');
+  const skuEl = document.getElementById("table-variant-sku");
+  const specEl = document.getElementById("table-variant-spec");
+  const colorEl = document.getElementById("table-variant-color");
   if (skuEl) skuEl.textContent = `SKU-${selectedVariant.id}`;
-  if (specEl) specEl.textContent = selectedVariant.spec || selectedVariant.storage || 'Tiêu chuẩn';
-  if (colorEl) colorEl.textContent = selectedVariant.color || 'Mặc định';
+  if (specEl)
+    specEl.textContent =
+      selectedVariant.spec || selectedVariant.storage || "Tiêu chuẩn";
+  if (colorEl) colorEl.textContent = selectedVariant.color || "Mặc định";
 
   // 8. Cập nhật Mobile Sticky Bar
-  const stickyTitle = document.getElementById('sticky-variant-title');
-  const stickyPrice = document.getElementById('sticky-price');
+  const stickyTitle = document.getElementById("sticky-variant-title");
+  const stickyPrice = document.getElementById("sticky-price");
   if (stickyTitle) {
-    const specText = [selectedVariant.spec || selectedVariant.storage, selectedVariant.color].filter(Boolean).join(' • ');
+    const specText = [
+      selectedVariant.spec || selectedVariant.storage,
+      selectedVariant.color,
+    ]
+      .filter(Boolean)
+      .join(" • ");
     stickyTitle.textContent = specText || product.name;
   }
   if (stickyPrice) {
@@ -626,11 +702,11 @@ function patchProductUI() {
 
 function bindInitialEvents() {
   // 1. Click Thumbnails
-  const thumbGrid = document.getElementById('thumbnail-grid');
+  const thumbGrid = document.getElementById("thumbnail-grid");
 
   if (thumbGrid) {
     thumbGrid.onclick = (e) => {
-      const btn = e.target.closest('.thumb-btn');
+      const btn = e.target.closest(".thumb-btn");
       if (!btn) return;
 
       activeImageIndex = Number(btn.dataset.index) || 0;
@@ -639,25 +715,23 @@ function bindInitialEvents() {
   }
 
   // 2. Click Specs (Kích thước / Công suất / Dung tích)
-  const specGrid = document.getElementById('spec-options-grid');
+  const specGrid = document.getElementById("spec-options-grid");
 
   if (specGrid) {
     specGrid.onclick = (e) => {
-      const btn = e.target.closest('.spec-btn');
+      const btn = e.target.closest(".spec-btn");
       if (!btn) return;
 
       const sp = btn.dataset.spec;
 
       // Ưu tiên chọn variant cùng màu đang chọn
       let v = product.variants.find(
-        x => (x.spec || x.storage) === sp &&
-             x.color === selectedVariant?.color
+        (x) =>
+          (x.spec || x.storage) === sp && x.color === selectedVariant?.color,
       );
 
       if (!v) {
-        v = product.variants.find(
-          x => (x.spec || x.storage) === sp
-        );
+        v = product.variants.find((x) => (x.spec || x.storage) === sp);
       }
 
       if (v) {
@@ -668,25 +742,23 @@ function bindInitialEvents() {
   }
 
   // 3. Click Colors
-  const colorWrap = document.getElementById('color-options-wrap');
+  const colorWrap = document.getElementById("color-options-wrap");
 
   if (colorWrap) {
     colorWrap.onclick = (e) => {
-      const btn = e.target.closest('.color-btn');
+      const btn = e.target.closest(".color-btn");
       if (!btn) return;
 
       const col = btn.dataset.color;
-      const currentSpec =
-        selectedVariant?.spec || selectedVariant?.storage;
+      const currentSpec = selectedVariant?.spec || selectedVariant?.storage;
 
       // Ưu tiên chọn variant cùng thông số đang chọn
       let v = product.variants.find(
-        x => (x.spec || x.storage) === currentSpec &&
-             x.color === col
+        (x) => (x.spec || x.storage) === currentSpec && x.color === col,
       );
 
       if (!v) {
-        v = product.variants.find(x => x.color === col);
+        v = product.variants.find((x) => x.color === col);
       }
 
       if (v) {
@@ -697,9 +769,9 @@ function bindInitialEvents() {
   }
 
   // 4. Quantity buttons
-  const decBtn = document.getElementById('btn-qty-dec');
-  const incBtn = document.getElementById('btn-qty-inc');
-  const qtyInput = document.getElementById('input-qty');
+  const decBtn = document.getElementById("btn-qty-dec");
+  const incBtn = document.getElementById("btn-qty-inc");
+  const qtyInput = document.getElementById("input-qty");
 
   if (decBtn) {
     decBtn.onclick = () => {
@@ -732,21 +804,20 @@ function bindInitialEvents() {
   // 5. Thêm vào giỏ hàng (Desktop và Mobile)
   const handleAddToCart = async () => {
     if (!selectedVariant) {
-      toast.warning('Vui lòng chọn phiên bản sản phẩm!');
+      toast.warning("Vui lòng chọn phiên bản sản phẩm!");
       return;
     }
 
     if ((selectedVariant.stockQty || 0) <= 0) {
-      toast.warning('Sản phẩm tạm thời hết hàng!');
+      toast.warning("Sản phẩm tạm thời hết hàng!");
       return;
     }
 
-    const variantId =
-      selectedVariant.variantId || selectedVariant.id;
+    const variantId = selectedVariant.variantId || selectedVariant.id;
 
     if (!variantId) {
-      toast.error('Không tìm thấy mã phiên bản sản phẩm!');
-      console.error('Dữ liệu selectedVariant:', selectedVariant);
+      toast.error("Không tìm thấy mã phiên bản sản phẩm!");
+      console.error("Dữ liệu selectedVariant:", selectedVariant);
       return;
     }
 
@@ -755,77 +826,83 @@ function bindInitialEvents() {
 
       toast.success(`Đã thêm ${quantity} sản phẩm vào giỏ hàng!`);
     } catch (error) {
-      console.error('Lỗi thêm vào giỏ hàng:', error);
-      toast.error(
-        error.message || 'Không thể thêm sản phẩm vào giỏ hàng.'
-      );
+      console.error("Lỗi thêm vào giỏ hàng:", error);
+      toast.error(error.message || "Không thể thêm sản phẩm vào giỏ hàng.");
     }
   };
 
   // Gắn sự kiện cho nút thêm giỏ hàng Desktop
-  document.getElementById('btn-add-to-cart')
-    ?.addEventListener('click', handleAddToCart);
+  document
+    .getElementById("btn-add-to-cart")
+    ?.addEventListener("click", handleAddToCart);
 
   // Gắn sự kiện cho nút thêm giỏ hàng Mobile
-  document.getElementById('btn-sticky-add-cart')
-    ?.addEventListener('click', handleAddToCart);
+  document
+    .getElementById("btn-sticky-add-cart")
+    ?.addEventListener("click", handleAddToCart);
 
   // 6. Mua ngay (Desktop và Mobile)
   const handleBuyNow = async () => {
     if (!selectedVariant) {
-      toast.warning('Vui lòng chọn phiên bản sản phẩm!');
+      toast.warning("Vui lòng chọn phiên bản sản phẩm!");
       return;
     }
 
     if ((selectedVariant.stockQty || 0) <= 0) {
-      toast.warning('Sản phẩm tạm thời hết hàng!');
+      toast.warning("Sản phẩm tạm thời hết hàng!");
       return;
     }
 
-    const variantId =
-      selectedVariant.variantId || selectedVariant.id;
+    const variantId = selectedVariant.variantId || selectedVariant.id;
 
     if (!variantId) {
-      toast.error('Không tìm thấy mã phiên bản sản phẩm!');
-      console.error('Dữ liệu selectedVariant:', selectedVariant);
+      toast.error("Không tìm thấy mã phiên bản sản phẩm!");
+      console.error("Dữ liệu selectedVariant:", selectedVariant);
       return;
     }
 
     try {
       await cartStore.addItem(variantId, quantity);
 
-      window.location.href = '/customer/checkout.html';
+      window.location.href = "/customer/checkout.html";
     } catch (error) {
-      console.error('Lỗi mua ngay:', error);
-      toast.error(
-        error.message || 'Không thể thêm sản phẩm vào giỏ hàng.'
-      );
+      console.error("Lỗi mua ngay:", error);
+      toast.error(error.message || "Không thể thêm sản phẩm vào giỏ hàng.");
     }
   };
 
   // Gắn sự kiện cho nút Mua ngay Desktop
-  document.getElementById('btn-buy-now')
-    ?.addEventListener('click', handleBuyNow);
+  document
+    .getElementById("btn-buy-now")
+    ?.addEventListener("click", handleBuyNow);
 
   // Gắn sự kiện cho nút Mua ngay Mobile
-  document.getElementById('btn-sticky-buy-now')
-    ?.addEventListener('click', handleBuyNow);
+  document
+    .getElementById("btn-sticky-buy-now")
+    ?.addEventListener("click", handleBuyNow);
 
   // 7. Lightbox xem ảnh lớn
-  document.getElementById('main-image-wrapper')
-    ?.addEventListener('click', () => {
+  document
+    .getElementById("main-image-wrapper")
+    ?.addEventListener("click", () => {
       openImageLightbox();
     });
 
   // 8. Trả góp 0%
-  document.getElementById('btn-open-installment')
-    ?.addEventListener('click', () => {
+  document
+    .getElementById("btn-open-installment")
+    ?.addEventListener("click", () => {
       openInstallmentModal();
     });
 }
 
 function openImageLightbox() {
-  const images = product.images?.length > 0 ? product.images : ['https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png'];
+  const images =
+    product.images?.length > 0
+      ? product.images
+      : [
+          "https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png",
+        ];
   let currentIdx = activeImageIndex;
 
   const getBodyHtml = (idx) => `
@@ -858,17 +935,17 @@ function openImageLightbox() {
   const modal = openModal({
     title: `${esc(product.name)} (Hình ảnh độ nét cao)`,
     bodyHtml: getBodyHtml(currentIdx),
-    maxWidth: '680px'
+    maxWidth: "680px",
   });
 
   const bindLightboxClicks = () => {
-    const prevBtn = modal.element.querySelector('#btn-lightbox-prev');
-    const nextBtn = modal.element.querySelector('#btn-lightbox-next');
+    const prevBtn = modal.element.querySelector("#btn-lightbox-prev");
+    const nextBtn = modal.element.querySelector("#btn-lightbox-next");
 
     if (prevBtn) {
       prevBtn.onclick = () => {
         currentIdx = (currentIdx - 1 + images.length) % images.length;
-        modal.element.querySelector('.p-5').innerHTML = getBodyHtml(currentIdx);
+        modal.element.querySelector(".p-5").innerHTML = getBodyHtml(currentIdx);
         bindLightboxClicks();
         window.lucide?.createIcons();
       };
@@ -876,7 +953,7 @@ function openImageLightbox() {
     if (nextBtn) {
       nextBtn.onclick = () => {
         currentIdx = (currentIdx + 1) % images.length;
-        modal.element.querySelector('.p-5').innerHTML = getBodyHtml(currentIdx);
+        modal.element.querySelector(".p-5").innerHTML = getBodyHtml(currentIdx);
         bindLightboxClicks();
         window.lucide?.createIcons();
       };
@@ -917,30 +994,38 @@ function openInstallmentModal() {
         <div>
           <label class="block font-bold text-slate-700 mb-2">1. Chọn kỳ hạn trả góp:</label>
           <div class="grid grid-cols-3 gap-2">
-            ${[6, 9, 12].map(m => `
+            ${[6, 9, 12]
+              .map(
+                (m) => `
               <button
                 type="button"
-                class="term-choice-btn py-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${m === term ? 'bg-[#DC2626] text-white border-[#DC2626] shadow-xs' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}"
+                class="term-choice-btn py-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${m === term ? "bg-[#DC2626] text-white border-[#DC2626] shadow-xs" : "border-slate-200 text-slate-700 hover:bg-slate-50"}"
                 data-term="${m}"
               >
                 ${m} tháng
               </button>
-            `).join('')}
+            `,
+              )
+              .join("")}
           </div>
         </div>
 
         <div>
           <label class="block font-bold text-slate-700 mb-2">2. Chọn tỷ lệ trả trước:</label>
           <div class="grid grid-cols-4 gap-2">
-            ${[0, 20, 30, 50].map(p => `
+            ${[0, 20, 30, 50]
+              .map(
+                (p) => `
               <button
                 type="button"
-                class="prepay-choice-btn py-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${p === prepayPercent ? 'bg-[#DC2626] text-white border-[#DC2626] shadow-xs' : 'border-slate-200 text-slate-700 hover:bg-slate-50'}"
+                class="prepay-choice-btn py-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${p === prepayPercent ? "bg-[#DC2626] text-white border-[#DC2626] shadow-xs" : "border-slate-200 text-slate-700 hover:bg-slate-50"}"
                 data-prepay="${p}"
               >
                 ${p}%
               </button>
-            `).join('')}
+            `,
+              )
+              .join("")}
           </div>
         </div>
 
@@ -972,43 +1057,49 @@ function openInstallmentModal() {
   };
 
   const modal = openModal({
-    title: 'Tính Toán Trả Góp 0% Lãi Suất (BR-10)',
+    title: "Tính Toán Trả Góp 0% Lãi Suất (BR-10)",
     bodyHtml: getBodyHtml(),
     footerHtml: `
       <button type="button" id="btn-submit-installment" class="w-full py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">
         Gửi Yêu Cầu Duyệt Hồ Sơ Trả Góp
       </button>
     `,
-    maxWidth: '500px'
+    maxWidth: "500px",
   });
 
   const bindModalClicks = () => {
-    modal.element.querySelectorAll('.term-choice-btn').forEach(btn => {
+    modal.element.querySelectorAll(".term-choice-btn").forEach((btn) => {
       btn.onclick = () => {
         term = Number(btn.dataset.term) || 6;
-        modal.element.querySelector('.p-5').innerHTML = getBodyHtml();
+        modal.element.querySelector(".p-5").innerHTML = getBodyHtml();
         bindModalClicks();
       };
     });
 
-    modal.element.querySelectorAll('.prepay-choice-btn').forEach(btn => {
+    modal.element.querySelectorAll(".prepay-choice-btn").forEach((btn) => {
       btn.onclick = () => {
         prepayPercent = Number(btn.dataset.prepay) || 0;
-        modal.element.querySelector('.p-5').innerHTML = getBodyHtml();
+        modal.element.querySelector(".p-5").innerHTML = getBodyHtml();
         bindModalClicks();
       };
     });
 
-    const submitBtn = modal.element.querySelector('#btn-submit-installment');
+    const submitBtn = modal.element.querySelector("#btn-submit-installment");
     if (submitBtn) {
       submitBtn.onclick = () => {
-        const phone = modal.element.querySelector('#installment-phone')?.value?.trim();
+        const phone = modal.element
+          .querySelector("#installment-phone")
+          ?.value?.trim();
         if (!phone) {
-          toast.warning('Vui lòng nhập số điện thoại để showroom liên hệ hỗ trợ!');
+          toast.warning(
+            "Vui lòng nhập số điện thoại để showroom liên hệ hỗ trợ!",
+          );
           return;
         }
         modal.close();
-        toast.success(`Yêu cầu trả góp gói ${term} tháng cho số điện thoại ${phone} đã được gửi thành công! Chuyên viên showroom sẽ liên hệ trong 5 phút.`);
+        toast.success(
+          `Yêu cầu trả góp gói ${term} tháng cho số điện thoại ${phone} đã được gửi thành công! Chuyên viên showroom sẽ liên hệ trong 5 phút.`,
+        );
       };
     }
   };

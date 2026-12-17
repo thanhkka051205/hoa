@@ -46,7 +46,7 @@ function renderLoginPage() {
               id="login-email"
               name="email"
               autocomplete="email"
-              placeholder="nhapemail@gmail.com"
+              placeholder="email@example.com"
               style="width:100%;height:42px;padding:0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
             />
             <div id="err-login-email" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
@@ -188,7 +188,9 @@ function bindLoginEvents() {
         throw new Error("Máy chủ không trả về phiên đăng nhập hợp lệ.");
       }
 
-      const role = String(user?.role || "").toUpperCase().replace(/^ROLE_/, "");
+      const role = String(user?.role || "")
+        .toUpperCase()
+        .replace(/^ROLE_/, "");
       const destinations = {
         ADMIN: "./admin/index.html",
         STAFF: "./staff/index.html",
@@ -236,7 +238,11 @@ function bindLoginEvents() {
         setFieldError("email", "Sai email");
       } else if (wrongPassword) {
         setFieldError("password", "Sai mật khẩu");
-      } else if (invalidCredentials || err?.status === 401 || err?.status === 400) {
+      } else if (
+        invalidCredentials ||
+        err?.status === 401 ||
+        err?.status === 400
+      ) {
         setFieldError("email", "Sai email hoặc mật khẩu");
         setFieldError("password", "Sai email hoặc mật khẩu");
       } else {
