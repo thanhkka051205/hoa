@@ -48,9 +48,7 @@ const STATUS_META = {
 
 function getMarkedPaidSet() {
   try {
-    const raw = JSON.parse(
-      sessionStorage.getItem(MARK_PAID_STORAGE_KEY) || "[]",
-    );
+    const raw = JSON.parse(sessionStorage.getItem(MARK_PAID_STORAGE_KEY) || "[]");
     return new Set(Array.isArray(raw) ? raw.map(String) : []);
   } catch {
     return new Set();
@@ -64,9 +62,7 @@ function markOrderPaidInSession(orderId) {
 }
 
 function normalizeStatus(status) {
-  const s = String(status || "PENDING")
-    .trim()
-    .toUpperCase();
+  const s = String(status || "PENDING").trim().toUpperCase();
   return STATUS_META[s] ? s : "PENDING";
 }
 
@@ -91,18 +87,12 @@ function getOrderItemId(item) {
 
 function isVietQrOrder(order) {
   const method = String(order.paymentMethod || "").toUpperCase();
-  return (
-    method.includes("VIETQR") ||
-    method.includes("TRANSFER") ||
-    method.includes("BANK") ||
-    method.includes("CHUYEN")
-  );
+  return method.includes("VIETQR") || method.includes("TRANSFER") || method.includes("BANK") || method.includes("CHUYEN");
 }
 
 function isOrderPaid(order) {
   const payStatus = String(order.paymentStatus || "").toUpperCase();
-  if (payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true)
-    return true;
+  if (payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true) return true;
   return getMarkedPaidSet().has(String(getOrderId(order)));
 }
 
@@ -142,18 +132,9 @@ function parseOrdersResponse(res) {
   }
 
   const total =
-    Number(
-      payload?.totalElements ??
-        payload?.total ??
-        payload?.meta?.total ??
-        list.length,
-    ) || list.length;
+    Number(payload?.totalElements ?? payload?.total ?? payload?.meta?.total ?? list.length) || list.length;
   const pages =
-    Number(
-      payload?.totalPages ??
-        payload?.meta?.pages ??
-        Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    ) || 1;
+    Number(payload?.totalPages ?? payload?.meta?.pages ?? Math.max(1, Math.ceil(total / PAGE_SIZE))) || 1;
 
   return { list, total, pages: Math.max(1, pages) };
 }
@@ -184,6 +165,17 @@ function renderShell() {
   if (!main) return;
 
   main.innerHTML = `
+    <div class="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
+      <div class="flex items-start gap-2.5">
+        <i data-lucide="alert-circle" class="w-4 h-4 text-red-600 shrink-0 mt-0.5"></i>
+        <p class="leading-relaxed">
+          <strong>Quy trình xử lý đơn hàng (BR-13):</strong>
+          Chờ xác nhận → <strong>Xác nhận</strong> (trừ tồn) → <strong>Gán Seri & Giao hàng</strong> (seri 6–20 ký tự chữ/số, không trùng) → <strong>Hoàn tất</strong> (tạo bảo hành).
+          Đơn chuyển khoản phải bấm <strong>Đã nhận tiền</strong> trước khi hoàn tất.
+        </p>
+      </div>
+    </div>
+
     <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
       <div class="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
         <div class="flex flex-wrap items-center gap-2">
@@ -231,25 +223,19 @@ function renderShell() {
     </section>
   `;
 
-  document
-    .getElementById("staff-order-search")
-    ?.addEventListener("input", (e) => {
-      searchKeyword = e.target.value;
-      renderTable();
-    });
+  document.getElementById("staff-order-search")?.addEventListener("input", (e) => {
+    searchKeyword = e.target.value;
+    renderTable();
+  });
 
-  document
-    .getElementById("staff-order-status")
-    ?.addEventListener("change", (e) => {
-      filterStatus = e.target.value;
-      renderTable();
-    });
+  document.getElementById("staff-order-status")?.addEventListener("change", (e) => {
+    filterStatus = e.target.value;
+    renderTable();
+  });
 
-  document
-    .getElementById("staff-order-refresh")
-    ?.addEventListener("click", () => {
-      loadOrders();
-    });
+  document.getElementById("staff-order-refresh")?.addEventListener("click", () => {
+    loadOrders();
+  });
 
   window.lucide?.createIcons();
 }
@@ -379,8 +365,7 @@ function renderTable() {
       <tbody class="divide-y divide-slate-100">
         ${filtered
           .map((order) => {
-            const name =
-              order.receiverName || order.customerName || "Khách hàng";
+            const name = order.receiverName || order.customerName || "Khách hàng";
             const phone = order.receiverPhone || order.phone || "";
             const created = order.createdAt || order.orderDate || "";
             return `
@@ -415,18 +400,8 @@ function renderTable() {
       if (!order) return;
 
       if (action === "detail") openDetailModal(order);
-      if (action === "confirm")
-        handleStatusChange(
-          order,
-          "CONFIRMED",
-          "Xác nhận đơn hàng này? Hệ thống sẽ kiểm tra và trừ tồn kho.",
-        );
-      if (action === "cancel")
-        handleStatusChange(
-          order,
-          "CANCELLED",
-          "Hủy đơn hàng này? Tồn kho đã trừ (nếu có) sẽ được cộng lại.",
-        );
+      if (action === "confirm") handleStatusChange(order, "CONFIRMED", "Xác nhận đơn hàng này? Hệ thống sẽ kiểm tra và trừ tồn kho.");
+      if (action === "cancel") handleStatusChange(order, "CANCELLED", "Hủy đơn hàng này? Tồn kho đã trừ (nếu có) sẽ được cộng lại.");
       if (action === "mark-paid") handleMarkPaid(order);
       if (action === "complete") handleCompleteOrder(order);
       if (action === "ship") openSerialAndShipModal(order);
@@ -538,29 +513,17 @@ async function handleStatusChange(order, nextStatus, confirmText) {
   if (!confirm(confirmText)) return;
   try {
     await apiClient.updateOrderStatus(getOrderId(order), nextStatus);
-    toast.success(
-      `Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`,
-    );
+    toast.success(`Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`);
     await loadOrders();
   } catch (err) {
-    toast.error(
-      err?.message ||
-        "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).",
-    );
+    toast.error(err?.message || "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).");
   }
 }
 
 function handleMarkPaid(order) {
-  if (
-    !confirm(
-      `Xác nhận đã nhận tiền chuyển khoản cho đơn ${getOrderCode(order)}?`,
-    )
-  )
-    return;
+  if (!confirm(`Xác nhận đã nhận tiền chuyển khoản cho đơn ${getOrderCode(order)}?`)) return;
   markOrderPaidInSession(getOrderId(order));
-  toast.success(
-    "Đã ghi nhận Đã nhận tiền (trong phiên làm việc hiện tại). Bạn có thể bấm Hoàn tất.",
-  );
+  toast.success("Đã ghi nhận Đã nhận tiền (trong phiên làm việc hiện tại). Bạn có thể bấm Hoàn tất.");
   renderTable();
 }
 
@@ -578,9 +541,7 @@ async function handleCompleteOrder(order) {
 
 function openSerialAndShipModal(order) {
   const items = getOrderItems(order);
-  const needsSerial = items.filter(
-    (item) => !item.serialNo && !item.serialNumber,
-  );
+  const needsSerial = items.filter((item) => !item.serialNo && !item.serialNumber);
 
   const formHtml = `
     <form id="staff-serial-ship-form" class="space-y-4 text-sm">
@@ -648,9 +609,7 @@ function openSerialAndShipModal(order) {
       const val = input.value.trim();
       const itemId = input.dataset.orderItemId;
       if (!SERIAL_REGEX.test(val)) {
-        showErr(
-          `Số seri "${val}" không hợp lệ. Chỉ nhập 6–20 ký tự chữ và số.`,
-        );
+        showErr(`Số seri "${val}" không hợp lệ. Chỉ nhập 6–20 ký tự chữ và số.`);
         input.focus();
         return;
       }
@@ -671,15 +630,11 @@ function openSerialAndShipModal(order) {
         await apiClient.assignSerialManually(pair.itemId, pair.serialNo);
       }
       await apiClient.updateOrderStatus(getOrderId(order), "SHIPPING");
-      toast.success(
-        `Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`,
-      );
+      toast.success(`Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`);
       modalApi?.close?.();
       await loadOrders();
     } catch (err) {
-      showErr(
-        err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.",
-      );
+      showErr(err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.");
       toast.error(err?.message || "Không thể gán seri & giao hàng.");
       if (btn) btn.disabled = false;
     }
@@ -693,10 +648,7 @@ async function loadOrders() {
   }
 
   try {
-    const res = await apiClient.getOrders({
-      current: currentPage,
-      pageSize: PAGE_SIZE,
-    });
+    const res = await apiClient.getOrders({ current: currentPage, pageSize: PAGE_SIZE });
     const parsed = parseOrdersResponse(res);
     orders = parsed.list;
     totalOrders = parsed.total;
@@ -707,10 +659,7 @@ async function loadOrders() {
       window.location.replace("/login.html");
       return;
     }
-    const msg =
-      err?.status === 403
-        ? "Không có quyền truy cập"
-        : err?.message || "Không thể tải danh sách đơn hàng.";
+    const msg = err?.status === 403 ? "Không có quyền truy cập" : err?.message || "Không thể tải danh sách đơn hàng.";
     if (wrap) {
       wrap.innerHTML = `
         <div class="py-12 text-center">
@@ -718,9 +667,7 @@ async function loadOrders() {
           <button type="button" id="staff-order-retry" class="mt-3 px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-bold cursor-pointer">Thử lại</button>
         </div>
       `;
-      document
-        .getElementById("staff-order-retry")
-        ?.addEventListener("click", loadOrders);
+      document.getElementById("staff-order-retry")?.addEventListener("click", loadOrders);
     }
   }
 }
