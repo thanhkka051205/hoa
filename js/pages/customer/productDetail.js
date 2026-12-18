@@ -26,6 +26,24 @@ let selectedVariant = null;
 let activeImageIndex = 0;
 let quantity = 1;
 
+function getColorHex(colorName = "") {
+  const c = String(colorName).toLowerCase().trim();
+  if (c.includes("đỏ") || c.includes("red")) return "#dc2626";
+  if (c.includes("đen") || c.includes("black")) return "#111827";
+  if (c.includes("trắng") || c.includes("white")) return "#ffffff";
+  if (c.includes("bạc") || c.includes("silver")) return "#cbd5e1";
+  if (c.includes("vàng") || c.includes("gold") || c.includes("yellow")) return "#eab308";
+  if (c.includes("xám") || c.includes("ghi") || c.includes("gray") || c.includes("grey")) return "#6b7280";
+  if (c.includes("xanh lá") || c.includes("green")) return "#16a34a";
+  if (c.includes("xanh") || c.includes("blue")) return "#2563eb";
+  if (c.includes("hồng") || c.includes("pink")) return "#ec4899";
+  if (c.includes("cam") || c.includes("orange")) return "#f97316";
+  if (c.includes("tím") || c.includes("purple")) return "#7c3aed";
+  if (c.includes("nâu") || c.includes("brown")) return "#78350f";
+  if (c.includes("kem") || c.includes("beige")) return "#f5f5dc";
+  return "#e2e8f0";
+}
+
 export async function initProductDetailPage() {
   mountHeader();
   mountFooter();
@@ -127,7 +145,7 @@ function renderInitialDetail() {
     [3, 10, 11, 12].includes(catId) ||
     specs.some((s) => /lít|\bl\b/i.test(s))
   ) {
-    specLabel = "Dung tích tủ:";
+    specLabel = "Dung tích:";
   } else if ([5, 16, 17, 18].includes(catId)) {
     specLabel = "Dung tích nồi:";
   } else if ([4, 13, 14, 15].includes(catId)) {
@@ -319,7 +337,7 @@ function renderInitialDetail() {
             ? `
           <div class="space-y-2">
             <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Màu sắc thiết bị:
+              Màu sắc:
             </label>
             <div class="flex flex-wrap gap-2" id="color-options-wrap">
               ${colors
@@ -328,10 +346,16 @@ function renderInitialDetail() {
                   return `
                   <button
                     type="button"
-                    class="color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${isSelected ? "bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]" : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"}"
+                    class="color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
+                      isSelected
+                        ? "bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]"
+                        : product.variants.some((v) => (v.spec || v.storage) === (selectedVariant?.spec || selectedVariant?.storage) && v.color === col)
+                          ? "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                          : "border-dashed bg-slate-50 border-slate-200 text-slate-400 hover:border-slate-300 hover:text-slate-600"
+                    }"
                     data-color="${esc(col)}"
                   >
-                    <span class="w-3 h-3 rounded-full border border-slate-300" style="background-color: ${col.toLowerCase().includes("đen") ? "#000" : col.toLowerCase().includes("trắng") ? "#fff" : col.toLowerCase().includes("bạc") ? "#ccc" : col.toLowerCase().includes("vàng") ? "#d4af37" : col.toLowerCase().includes("xám") ? "#6b7280" : "#e2e8f0"};"></span>
+                    <span class="w-3.5 h-3.5 rounded-full border border-slate-300 shrink-0 inline-block" style="background-color: ${getColorHex(col)};"></span>
                     <span>${esc(col)}</span>
                   </button>
                 `;
@@ -413,15 +437,7 @@ function renderInitialDetail() {
             </button>
           </div>
 
-          <!-- Nút TRẢ GÓP 0% MỞ MODAL (BR-10) -->
-          <button
-            type="button"
-            id="btn-open-installment"
-            class="w-full py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm rounded-2xl shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <i data-lucide="credit-card" class="w-4 h-4"></i>
-            <span>TRẢ GÓP 0% LÃI SUẤT - DUYỆT HỒ SƠ 5 PHÚT</span>
-          </button>
+
         </div>
 
         <!-- 5. Bảng thông số kỹ thuật chi tiết chuẩn BA -->
@@ -452,7 +468,7 @@ function renderInitialDetail() {
               <span id="table-variant-spec" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.spec || selectedVariant?.storage || "Tiêu chuẩn")}</span>
             </div>
             <div class="grid grid-cols-3 p-3 font-medium">
-              <span class="text-slate-500">Màu sắc thiết bị:</span>
+              <span class="text-slate-500">Màu sắc:</span>
               <span id="table-variant-color" class="col-span-2 font-bold text-slate-800">${esc(selectedVariant?.color || "Mặc định")}</span>
             </div>
             <div class="grid grid-cols-3 p-3 bg-slate-50 font-medium">

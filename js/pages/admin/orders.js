@@ -10,11 +10,53 @@ import { esc } from "../../utils/dom.js";
 import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
 
+let allOrders = [];
 let orders = [];
 let currentPage = 1;
 const pageSize = 12;
 let totalOrders = 0;
 let totalPages = 1;
+
+const ORDER_STATUS_LABELS = {
+  PENDING: "Chờ xác nhận",
+  CONFIRMED: "Đã xác nhận",
+  SHIPPING: "Đang giao & lắp",
+  COMPLETED: "Đã hoàn tất",
+  CANCELLED: "Đã hủy",
+};
+
+const ALLOWED_ORDER_TRANSITIONS = {
+  PENDING: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["SHIPPING", "CANCELLED"],
+  SHIPPING: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+function canTransitionOrderStatus(fromStatus, toStatus) {
+  const from = String(fromStatus || "").toUpperCase();
+  const to = String(toStatus || "").toUpperCase();
+  if (from === to) return true;
+  return (ALLOWED_ORDER_TRANSITIONS[from] || []).includes(to);
+}
+
+function formatOrderStatusError(rawMessage, fromStatus, toStatus) {
+  const from = String(fromStatus || "").toUpperCase();
+  const to = String(toStatus || "").toUpperCase();
+  if (from && to && !canTransitionOrderStatus(from, to)) {
+    const fromLabel = ORDER_STATUS_LABELS[from] || from;
+    const toLabel = ORDER_STATUS_LABELS[to] || to;
+    return `Không thể chuyển trạng thái từ "${fromLabel}" sang "${toLabel}".`;
+  }
+  const msg = String(rawMessage || "").trim();
+  if (!msg) return "Không thể cập nhật trạng thái đơn hàng. Vui lòng thử lại.";
+  return msg
+    .replace(/\bpending\b/gi, ORDER_STATUS_LABELS.PENDING)
+    .replace(/\bconfirmed\b/gi, ORDER_STATUS_LABELS.CONFIRMED)
+    .replace(/\bshipping\b/gi, ORDER_STATUS_LABELS.SHIPPING)
+    .replace(/\bcompleted\b/gi, ORDER_STATUS_LABELS.COMPLETED)
+    .replace(/\bcancelled\b/gi, ORDER_STATUS_LABELS.CANCELLED);
+}
 
 export async function initAdminOrdersPage() {
   const allowed = mountAdminLayout("orders");
@@ -23,56 +65,89 @@ export async function initAdminOrdersPage() {
   await loadOrders();
 }
 
+function extractOrderList(response) {
+  if (!response) return [];
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response.content)) return response.content;
+  if (Array.isArray(response.result)) return response.result;
+  if (response.data) {
+    if (Array.isArray(response.data)) return response.data;
+    if (Array.isArray(response.data.content)) return response.data.content;
+    if (Array.isArray(response.data.result)) return response.data.result;
+  }
+  return [];
+}
+
+function mapOrderDto(o) {
+  return {
+    ...o,
+    id: o.orderId ?? o.id,
+    orderCode: o.orderCode || "",
+    status: String(o.status || "pending").toUpperCase(),
+    customerName: o.receiverName || "Khách hàng",
+    phone: o.receiverPhone || "",
+    address: o.shipAddress || "",
+    serialNumber: (o.items || [])
+      .map((item) => item.serialNo)
+      .filter(Boolean)
+      .join(", "),
+    items: (o.items || []).map((item) => ({
+      ...item,
+      price: Number(item.unitPrice ?? item.price ?? 0),
+      trackSerial: item.trackSerial === true,
+      serialNo: item.serialNo || "",
+    })),
+  };
+}
+
+function applyOrdersPagination() {
+  totalOrders = allOrders.length;
+  totalPages = Math.max(1, Math.ceil(totalOrders / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+  const start = (currentPage - 1) * pageSize;
+  orders = allOrders.slice(start, start + pageSize);
+}
+
 async function loadOrders() {
   try {
-    const response = await apiClient.getOrders({
-      current: currentPage,
-      pageSize,
+    const first = await apiClient.getOrders({
+      current: 1,
+      pageSize: 100,
+    });
+    const orderList = [...extractOrderList(first)];
+    const meta = first?.data?.meta || first?.meta || first?.data || first;
+    const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+    const bePages = Number.isFinite(rawPages)
+      ? Math.min(Math.max(1, Math.floor(rawPages)), 20)
+      : 1;
+
+    if (bePages > 1) {
+      const rest = await Promise.allSettled(
+        Array.from({ length: bePages - 1 }, (_, i) =>
+          apiClient.getOrders({ current: i + 2, pageSize: 100 }),
+        ),
+      );
+      rest.forEach((r) => {
+        if (r.status === "fulfilled")
+          orderList.push(...extractOrderList(r.value));
+      });
+    }
+
+    // Khử trùng theo ID phòng trường hợp BE trả lặp khi phân trang
+    const seen = new Set();
+    allOrders = orderList.map(mapOrderDto).filter((o) => {
+      const key = String(o.id ?? o.orderCode);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
 
-    // Backend Spring Boot trả về Page<OrderResponseDTO>
-    const orderList = Array.isArray(response)
-      ? response
-      : Array.isArray(response?.content)
-        ? response.content
-        : Array.isArray(response?.result)
-          ? response.result
-          : [];
-    const meta = response?.meta || response;
-    totalOrders = Number(meta?.totalElements ?? meta?.total ?? orderList.length);
-    totalPages = Math.max(1, Number(meta?.totalPages ?? meta?.pages ?? Math.ceil(totalOrders / pageSize)));
-
-    // Ánh xạ DTO Backend sang cấu trúc Frontend đang sử dụng
-    orders = orderList.map((o) => ({
-      ...o,
-
-      id: o.orderId ?? o.id,
-      orderCode: o.orderCode || "",
-      status: String(o.status || "pending").toUpperCase(),
-
-      customerName: o.receiverName || "Khách hàng",
-      phone: o.receiverPhone || "",
-      address: o.shipAddress || "",
-
-      // Backend trả serialNo theo từng sản phẩm
-      serialNumber: (o.items || [])
-        .map((item) => item.serialNo)
-        .filter(Boolean)
-        .join(", "),
-
-      // Backend sử dụng unitPrice thay vì price
-      items: (o.items || []).map((item) => ({
-        ...item,
-        price: Number(item.unitPrice ?? item.price ?? 0),
-        trackSerial: item.trackSerial === true,
-        serialNo: item.serialNo || "",
-      })),
-    }));
-
+    applyOrdersPagination();
     renderOrdersTable();
   } catch (error) {
     console.error("Lỗi tải danh sách đơn hàng:", error);
-    toast.error(error.message || "Không thể tải danh sách đơn hàng.");
+    toast.error("Không thể tải danh sách đơn hàng.");
   }
 }
 
@@ -216,16 +291,33 @@ function renderOrdersTable() {
                     })()}
                   </td>
                   <td class="p-3.5 text-center">
-                    <select
-                      class="order-status-select h-8 px-2 rounded-lg border text-xs font-bold cursor-pointer outline-hidden ${meta.color}"
-                      data-id="${o.id}"
-                    >
-                      <option value="PENDING" ${o.status === "PENDING" ? "selected" : ""}>Chờ xác nhận</option>
-                      <option value="CONFIRMED" ${o.status === "CONFIRMED" ? "selected" : ""}>Đã xác nhận</option>
-                      <option value="SHIPPING" ${o.status === "SHIPPING" ? "selected" : ""}>Đang giao & lắp</option>
-                      <option value="COMPLETED" ${o.status === "COMPLETED" ? "selected" : ""}>Đã hoàn tất</option>
-                      <option value="CANCELLED" ${o.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option>
-                    </select>
+                    ${(() => {
+                      const nextAllowed =
+                        ALLOWED_ORDER_TRANSITIONS[o.status] || [];
+                      const isLocked = nextAllowed.length === 0;
+                      const options = [
+                        "PENDING",
+                        "CONFIRMED",
+                        "SHIPPING",
+                        "COMPLETED",
+                        "CANCELLED",
+                      ];
+                      return `
+                        <select
+                          class="order-status-select h-8 px-2 rounded-lg border text-xs font-bold outline-hidden ${isLocked ? "opacity-75 cursor-not-allowed" : "cursor-pointer"} ${meta.color}"
+                          data-id="${o.id}"
+                          ${isLocked ? "disabled" : ""}
+                        >
+                          ${options
+                            .map((opt) => {
+                              const allowed =
+                                opt === o.status || nextAllowed.includes(opt);
+                              return `<option value="${opt}" ${o.status === opt ? "selected" : ""} ${!allowed ? "disabled" : ""}>${ORDER_STATUS_LABELS[opt]}</option>`;
+                            })
+                            .join("")}
+                        </select>
+                      `;
+                    })()}
                   </td>
                   <td class="p-3.5 text-right">
                     <button
@@ -245,12 +337,7 @@ function renderOrdersTable() {
       </div>
 
       <!-- Phân trang -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-4 border-t border-slate-200">
-        <p class="text-xs text-slate-500">
-          Tổng cộng <strong>${totalOrders || orders.length}</strong> đơn hàng
-          · Trang ${currentPage}/${totalPages}
-        </p>
-
+      <div class="flex items-center justify-end gap-2 px-4 py-4 border-t border-slate-200">
         <div class="flex items-center gap-2">
           <button
             type="button"
@@ -279,16 +366,18 @@ function renderOrdersTable() {
 }
 
 function bindOrderTableEvents() {
-  document.getElementById("btn-orders-prev")?.addEventListener("click", async () => {
+  document.getElementById("btn-orders-prev")?.addEventListener("click", () => {
     if (currentPage > 1) {
       currentPage--;
-      await loadOrders();
+      applyOrdersPagination();
+      renderOrdersTable();
     }
   });
-  document.getElementById("btn-orders-next")?.addEventListener("click", async () => {
+  document.getElementById("btn-orders-next")?.addEventListener("click", () => {
     if (currentPage < totalPages) {
       currentPage++;
-      await loadOrders();
+      applyOrdersPagination();
+      renderOrdersTable();
     }
   });
 
@@ -300,6 +389,14 @@ function bindOrderTableEvents() {
 
       const order = orders.find((o) => Number(o.id) === id);
       const oldStatus = order?.status || "PENDING";
+
+      if (newStatus === oldStatus) return;
+
+      if (!canTransitionOrderStatus(oldStatus, newStatus)) {
+        toast.warning(formatOrderStatusError("", oldStatus, newStatus));
+        sel.value = oldStatus;
+        return;
+      }
 
       try {
         sel.disabled = true;
@@ -315,11 +412,14 @@ function bindOrderTableEvents() {
       } catch (error) {
         console.error("Lỗi cập nhật trạng thái đơn hàng:", error);
 
-        toast.error(error.message || "Không thể cập nhật trạng thái đơn hàng.");
+        toast.error(
+          formatOrderStatusError(error?.message, oldStatus, newStatus),
+        );
 
-        // Khôi phục trạng thái cũ khi Backend từ chối
+        // Khôi phục trạng thái cũ khi từ chối
         sel.value = oldStatus;
-        sel.disabled = false;
+        sel.disabled =
+          (ALLOWED_ORDER_TRANSITIONS[oldStatus] || []).length === 0;
       }
     };
   });

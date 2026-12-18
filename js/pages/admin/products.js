@@ -241,7 +241,7 @@ function renderProductsTable() {
       <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-4 border-t border-slate-200">
 
         <p class="text-xs text-slate-500">
-          Tổng cộng <strong>${totalProducts}</strong> sản phẩm
+          
           · Trang ${currentPage}/${totalPages}
         </p>
 

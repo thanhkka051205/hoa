@@ -11,7 +11,10 @@ import { formatVND, formatDateTime } from "../../utils/format.js";
 import { esc } from "../../utils/dom.js";
 import { openModal, confirmDialog } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
-import { renderSearchBar, bindSearchBar } from "../../components/shared/searchBar.js";
+import {
+  renderSearchBar,
+  bindSearchBar,
+} from "../../components/shared/searchBar.js";
 
 const PAGE_SIZE = 20;
 const SERIAL_REGEX = /^[a-zA-Z0-9]{6,20}$/;
@@ -47,7 +50,9 @@ const STATUS_META = {
 };
 
 function normalizeStatus(status) {
-  const s = String(status || "PENDING").trim().toUpperCase();
+  const s = String(status || "PENDING")
+    .trim()
+    .toUpperCase();
   return STATUS_META[s] ? s : "PENDING";
 }
 
@@ -72,12 +77,19 @@ function getOrderItemId(item) {
 
 function isVietQrOrder(order) {
   const method = String(order.paymentMethod || "").toUpperCase();
-  return method.includes("VIETQR") || method.includes("TRANSFER") || method.includes("BANK") || method.includes("CHUYEN");
+  return (
+    method.includes("VIETQR") ||
+    method.includes("TRANSFER") ||
+    method.includes("BANK") ||
+    method.includes("CHUYEN")
+  );
 }
 
 function isOrderPaid(order) {
   const payStatus = String(order.paymentStatus || "").toUpperCase();
-  return payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true;
+  return (
+    payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true
+  );
 }
 
 function statusBadge(status) {
@@ -116,9 +128,18 @@ function parseOrdersResponse(res) {
   }
 
   const total =
-    Number(payload?.totalElements ?? payload?.total ?? payload?.meta?.total ?? list.length) || list.length;
+    Number(
+      payload?.totalElements ??
+        payload?.total ??
+        payload?.meta?.total ??
+        list.length,
+    ) || list.length;
   const pages =
-    Number(payload?.totalPages ?? payload?.meta?.pages ?? Math.max(1, Math.ceil(total / PAGE_SIZE))) || 1;
+    Number(
+      payload?.totalPages ??
+        payload?.meta?.pages ??
+        Math.max(1, Math.ceil(total / PAGE_SIZE)),
+    ) || 1;
 
   return { list, total, pages: Math.max(1, pages) };
 }
@@ -322,7 +343,8 @@ function renderTable() {
           .map((order, idx) => {
             const stt = (currentPage - 1) * PAGE_SIZE + idx + 1;
             const id = getOrderId(order);
-            const name = order.receiverName || order.customerName || "Khách hàng";
+            const name =
+              order.receiverName || order.customerName || "Khách hàng";
             const phone = order.receiverPhone || order.phone || "";
             const created = order.createdAt || order.orderDate || "";
             return `
@@ -358,8 +380,18 @@ function renderTable() {
       if (!order) return;
 
       if (action === "detail") openDetailModal(order);
-      if (action === "confirm") handleStatusChange(order, "CONFIRMED", "Xác nhận đơn hàng này? Hệ thống sẽ kiểm tra và trừ tồn kho.");
-      if (action === "cancel") handleStatusChange(order, "CANCELLED", "Hủy đơn hàng này? Tồn kho đã trừ (nếu có) sẽ được cộng lại.");
+      if (action === "confirm")
+        handleStatusChange(
+          order,
+          "CONFIRMED",
+          "Xác nhận đơn hàng này? Hệ thống sẽ kiểm tra và trừ tồn kho.",
+        );
+      if (action === "cancel")
+        handleStatusChange(
+          order,
+          "CANCELLED",
+          "Hủy đơn hàng này? Tồn kho đã trừ (nếu có) sẽ được cộng lại.",
+        );
       if (action === "mark-paid") handleMarkPaid(order);
       if (action === "complete") handleCompleteOrder(order);
       if (action === "ship") openSerialAndShipModal(order);
@@ -468,7 +500,9 @@ function openDetailModal(order) {
 }
 
 function setOrderRowLoading(orderId, loading) {
-  const row = document.querySelector(`tr[data-order-row="${CSS.escape(String(orderId))}"]`);
+  const row = document.querySelector(
+    `tr[data-order-row="${CSS.escape(String(orderId))}"]`,
+  );
   if (!row) return;
   row.classList.toggle("opacity-50", loading);
   row.classList.toggle("pointer-events-none", loading);
@@ -492,11 +526,16 @@ async function handleStatusChange(order, nextStatus, confirmText) {
       order.paymentStatus = "PAID";
       order.paid = true;
     }
-    toast.success(`Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`);
+    toast.success(
+      `Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`,
+    );
     renderTable();
   } catch (err) {
     setOrderRowLoading(orderId, false);
-    toast.error(err?.message || "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).");
+    toast.error(
+      err?.message ||
+        "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).",
+    );
   }
 }
 
@@ -516,12 +555,16 @@ async function handleMarkPaid(order) {
       status: "paid",
     });
     if (!res?.synced || res?.localOnly) {
-      toast.error("Backend chưa lưu được trạng thái Đã nhận tiền (không lưu tạm local).");
+      toast.error(
+        "Backend chưa lưu được trạng thái Đã nhận tiền (không lưu tạm local).",
+      );
       return;
     }
     order.paymentStatus = "PAID";
     order.paid = true;
-    toast.success(`Đã ghi nhận thanh toán đơn ${getOrderCode(order)} lên hệ thống.`);
+    toast.success(
+      `Đã ghi nhận thanh toán đơn ${getOrderCode(order)} lên hệ thống.`,
+    );
     renderTable();
   } catch (err) {
     toast.error(err?.message || "Không thể ghi nhận thanh toán lên hệ thống.");
@@ -542,7 +585,9 @@ async function handleCompleteOrder(order) {
 
 function openSerialAndShipModal(order) {
   const items = getOrderItems(order);
-  const needsSerial = items.filter((item) => !item.serialNo && !item.serialNumber);
+  const needsSerial = items.filter(
+    (item) => !item.serialNo && !item.serialNumber,
+  );
 
   const formHtml = `
     <form id="staff-serial-ship-form" class="space-y-4 text-sm">
@@ -610,7 +655,9 @@ function openSerialAndShipModal(order) {
       const val = input.value.trim();
       const itemId = input.dataset.orderItemId;
       if (!SERIAL_REGEX.test(val)) {
-        showErr(`Số seri "${val}" không hợp lệ. Chỉ nhập 6–20 ký tự chữ và số.`);
+        showErr(
+          `Số seri "${val}" không hợp lệ. Chỉ nhập 6–20 ký tự chữ và số.`,
+        );
         input.focus();
         return;
       }
@@ -632,15 +679,21 @@ function openSerialAndShipModal(order) {
       }
       await apiClient.updateOrderStatus(getOrderId(order), "SHIPPING");
       assignments.forEach((pair) => {
-        const it = getOrderItems(order).find((i) => String(getOrderItemId(i)) === String(pair.itemId));
+        const it = getOrderItems(order).find(
+          (i) => String(getOrderItemId(i)) === String(pair.itemId),
+        );
         if (it) it.serialNo = pair.serialNo;
       });
       order.status = "SHIPPING";
-      toast.success(`Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`);
+      toast.success(
+        `Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`,
+      );
       modalApi?.close?.();
       renderTable();
     } catch (err) {
-      showErr(err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.");
+      showErr(
+        err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.",
+      );
       toast.error(err?.message || "Không thể gán seri & giao hàng.");
       if (btn) btn.disabled = false;
     }
@@ -654,7 +707,10 @@ async function loadOrders() {
   }
 
   try {
-    const res = await apiClient.getOrders({ current: currentPage, pageSize: PAGE_SIZE });
+    const res = await apiClient.getOrders({
+      current: currentPage,
+      pageSize: PAGE_SIZE,
+    });
     const parsed = parseOrdersResponse(res);
     orders = parsed.list;
     totalOrders = parsed.total;
@@ -665,7 +721,10 @@ async function loadOrders() {
       window.location.replace("/login.html");
       return;
     }
-    const msg = err?.status === 403 ? "Không có quyền truy cập" : err?.message || "Không thể tải danh sách đơn hàng.";
+    const msg =
+      err?.status === 403
+        ? "Không có quyền truy cập"
+        : err?.message || "Không thể tải danh sách đơn hàng.";
     if (wrap) {
       wrap.innerHTML = `
         <div class="py-12 text-center">
@@ -673,7 +732,9 @@ async function loadOrders() {
           <button type="button" id="staff-order-retry" class="mt-3 px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-bold cursor-pointer">Thử lại</button>
         </div>
       `;
-      document.getElementById("staff-order-retry")?.addEventListener("click", loadOrders);
+      document
+        .getElementById("staff-order-retry")
+        ?.addEventListener("click", loadOrders);
     }
   }
 }

@@ -24,13 +24,13 @@ const PRICE_RANGES = [
   { id: "OVER_15M", label: "Trên 15 triệu", min: 15000000, max: Infinity },
 ];
 
-const PAGE_BATCH_SIZE = 12;
+const PAGE_BATCH_SIZE = 25;
 const CACHE_KEY = "ph_products_cache_v11";
 
 let state = {
   products: [],
   filtered: [],
-  visibleCount: PAGE_BATCH_SIZE,
+  currentPage: 1,
   loading: true,
   error: "",
   apiOrigin: API_BASE_URL.replace(/\/api$/, ""),
@@ -299,7 +299,7 @@ function populateBrandOptions() {
 
 function applyFiltersAndRender(resetBatch = true) {
   if (resetBatch) {
-    state.visibleCount = PAGE_BATCH_SIZE;
+    state.currentPage = 1;
   }
 
   const priceObj =
@@ -363,9 +363,7 @@ function updateActiveFilterUI() {
 
   const countEl = document.getElementById("ph-total-count");
   if (countEl) {
-    countEl.textContent = state.loading
-      ? "Đang tải..."
-      : `${state.filtered.length} sản phẩm`;
+    countEl.textContent = "";
   }
 }
 
@@ -507,33 +505,59 @@ function renderProductsBatch() {
     return;
   }
 
-  const slice = state.filtered.slice(0, state.visibleCount);
+  const totalPages = Math.max(1, Math.ceil(state.filtered.length / PAGE_BATCH_SIZE));
+  if (state.currentPage > totalPages) state.currentPage = totalPages;
+  if (state.currentPage < 1) state.currentPage = 1;
+
+  const start = (state.currentPage - 1) * PAGE_BATCH_SIZE;
+  const slice = state.filtered.slice(start, start + PAGE_BATCH_SIZE);
   grid.innerHTML = slice.map(renderProductCardHtml).join("");
 
   if (loadMoreWrap) {
-    const remaining = state.filtered.length - slice.length;
-    if (remaining > 0) {
+    if (totalPages > 1) {
+      const isFirst = state.currentPage <= 1;
+      const isLast = state.currentPage >= totalPages;
       loadMoreWrap.innerHTML = `
-        <div id="ph-lazy-sentinel" style="padding:20px 0;text-align:center;">
-          <button type="button" id="ph-load-more-btn" style="padding:10px 22px;border-radius:999px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font-size:13px;font-weight:600;cursor:pointer;">
-            Tải thêm sản phẩm (còn ${remaining})
-          </button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;padding:16px 4px;border-top:1px solid #e2e8f0;">
+          <span style="font-size:13px;color:#64748b;font-weight:500;">Trang ${state.currentPage}/${totalPages}</span>
+          <div style="display:flex;align-items:center;gap:10px;">
+            <button
+              type="button"
+              id="ph-page-prev"
+              ${isFirst ? "disabled" : ""}
+              style="padding:8px 14px;border-radius:10px;border:1px solid #e2e8f0;background:#ffffff;color:${isFirst ? "#94a3b8" : "#0f172a"};font-size:13px;font-weight:600;cursor:${isFirst ? "not-allowed" : "pointer"};"
+            >← Trang trước</button>
+            <span style="font-size:13px;font-weight:700;color:#0f172a;min-width:44px;text-align:center;">${state.currentPage} / ${totalPages}</span>
+            <button
+              type="button"
+              id="ph-page-next"
+              ${isLast ? "disabled" : ""}
+              style="padding:8px 14px;border-radius:10px;border:1px solid #e2e8f0;background:#ffffff;color:${isLast ? "#94a3b8" : "#0f172a"};font-size:13px;font-weight:600;cursor:${isLast ? "not-allowed" : "pointer"};"
+            >Trang sau →</button>
+          </div>
         </div>
       `;
-      document
-        .getElementById("ph-load-more-btn")
-        ?.addEventListener("click", loadMoreItems);
+      document.getElementById("ph-page-prev")?.addEventListener("click", () => {
+        if (state.currentPage > 1) {
+          state.currentPage -= 1;
+          renderProductsBatch();
+          document.getElementById("ph-products-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
+      document.getElementById("ph-page-next")?.addEventListener("click", () => {
+        if (state.currentPage < totalPages) {
+          state.currentPage += 1;
+          renderProductsBatch();
+          document.getElementById("ph-products-grid")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      });
     } else {
       loadMoreWrap.innerHTML = "";
     }
   }
 }
 
-function loadMoreItems() {
-  if (state.visibleCount >= state.filtered.length) return;
-  state.visibleCount += PAGE_BATCH_SIZE;
-  renderProductsBatch();
-}
+function loadMoreItems() {}
 
 function setupLazyScrollObserver() {
   if (sentinelObserver) {
@@ -713,7 +737,6 @@ function renderHomeLayout() {
               Đặt lại
             </button>
 
-            <span id="ph-total-count" style="font-size:12.5px;font-weight:600;color:#64748b;margin-left:4px;"></span>
           </div>
         </div>
       </div>

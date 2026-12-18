@@ -10,6 +10,12 @@ function extractList(res) {
   if (Array.isArray(res.result)) return res.result;
   if (Array.isArray(res.content)) return res.content;
   if (Array.isArray(res.items)) return res.items;
+  if (res.data) {
+    if (Array.isArray(res.data)) return res.data;
+    if (Array.isArray(res.data.result)) return res.data.result;
+    if (Array.isArray(res.data.content)) return res.data.content;
+    if (Array.isArray(res.data.items)) return res.data.items;
+  }
   return [];
 }
 
@@ -110,15 +116,18 @@ async function fetchAllOrders() {
   if (!apiClient.getOrders) return [];
   const first = await apiClient.getOrders({ current: 1, pageSize: 100 });
   const list = [...extractList(first)];
-  const meta = first?.meta || first;
-  const pages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  const meta = first?.data?.meta || first?.meta || first?.data || first;
+  const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 20) : 1;
   if (pages > 1) {
-    const rest = await Promise.all(
+    const rest = await Promise.allSettled(
       Array.from({ length: pages - 1 }, (_, i) =>
         apiClient.getOrders({ current: i + 2, pageSize: 100 }),
       ),
     );
-    rest.forEach((r) => list.push(...extractList(r)));
+    rest.forEach((r) => {
+      if (r.status === "fulfilled") list.push(...extractList(r.value));
+    });
   }
   return list;
 }
@@ -132,15 +141,18 @@ async function fetchAllAdminProducts() {
   if (!apiClient.getProducts) return [];
   const first = await apiClient.getProducts({ current: 1, pageSize: 100 });
   const list = [...extractList(first)];
-  const meta = first?.meta || first;
-  const pages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  const meta = first?.data?.meta || first?.meta || first?.data || first;
+  const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 20) : 1;
   if (pages > 1) {
-    const rest = await Promise.all(
+    const rest = await Promise.allSettled(
       Array.from({ length: pages - 1 }, (_, i) =>
         apiClient.getProducts({ current: i + 2, pageSize: 100 }),
       ),
     );
-    rest.forEach((r) => list.push(...extractList(r)));
+    rest.forEach((r) => {
+      if (r.status === "fulfilled") list.push(...extractList(r.value));
+    });
   }
   return list;
 }
@@ -151,9 +163,19 @@ async function loadRealDashboardStats() {
     try {
       const res = await apiClient.getDashboardStats();
       const data = unwrapRestResponse ? unwrapRestResponse(res) : res;
-      if (data && typeof data === "object" && (data.totalOrders != null || data.revenueMonth != null)) {
+      if (
+        data &&
+        typeof data === "object" &&
+        (data.totalOrders != null ||
+          data.revenueMonth != null ||
+          data.monthlyRevenue != null ||
+          data.totalRevenue != null ||
+          data.revenue != null)
+      ) {
         return {
-          revenueMonth: Number(data.revenueMonth ?? data.monthlyRevenue ?? 0),
+          revenueMonth: Number(
+            data.revenueMonth ?? data.monthlyRevenue ?? data.totalRevenue ?? data.revenue ?? 0,
+          ),
           totalOrders: Number(data.totalOrders ?? data.orderCount ?? 0),
           avgOrderValue: Number(data.avgOrderValue ?? 0),
           totalStock: Number(data.totalStock ?? data.stockCount ?? 0),
@@ -193,7 +215,29 @@ export async function initDashboardPage() {
   const content = document.getElementById("dashboard-content");
   if (!content) return;
 
-  const stats = await loadRealDashboardStats();
+  let stats;
+  try {
+    stats = await loadRealDashboardStats();
+  } catch (err) {
+    console.error("Lỗi tải số liệu dashboard:", err);
+    content.innerHTML = `
+      <div class="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-3 shadow-xs">
+        <p class="text-sm font-bold text-red-700">Không thể tải số liệu thống kê.</p>
+        <p class="text-xs text-slate-500">Vui lòng kiểm tra kết nối máy chủ và thử lại.</p>
+        <button
+          type="button"
+          id="btn-retry-dashboard"
+          class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+        >
+          Thử lại
+        </button>
+      </div>
+    `;
+    document
+      .getElementById("btn-retry-dashboard")
+      ?.addEventListener("click", () => initDashboardPage());
+    return;
+  }
 
   content.innerHTML = `
     <!-- Header Page -->
@@ -349,7 +393,9 @@ export async function initDashboardPage() {
     </div>
   `;
 
-  window.lucide?.createIcons();
+  try {
+    window.lucide?.createIcons();
+  } catch (_) {}
 }
 
 initDashboardPage();
