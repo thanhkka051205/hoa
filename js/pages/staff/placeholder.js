@@ -95,11 +95,14 @@ function renderShell({ page, title, user, mainHtml }) {
   refreshIcons();
 }
 
-function buildProfileHtml(user, status = {}) {
+function buildProfileHtml(user, status = {}, addressRecord = null) {
   const fullName = user.fullName || user.name || '';
   const email = user.email || '';
   const phone = user.phone || '';
   const role = user.role || 'STAFF';
+  const rawId = user.userId ?? user.id ?? '';
+  const staffCode = rawId ? `NV${String(rawId).padStart(4, '0')}` : 'Chưa có';
+  const addressDetail = addressRecord?.addressDetail || '';
 
   return `
     <section class="mx-auto max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
@@ -122,6 +125,16 @@ function buildProfileHtml(user, status = {}) {
       ${status.success ? `<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700" role="status">${esc(status.success)}</div>` : ''}
 
       <form id="staff-profile-form" class="space-y-4 text-sm">
+        <div class="space-y-1.5">
+          <label class="block text-xs font-bold text-slate-700">Mã nhân viên</label>
+          <input
+            type="text"
+            value="${esc(staffCode)}"
+            readonly
+            class="w-full h-11 rounded-xl border border-slate-200 bg-slate-50 px-3.5 font-mono text-sm font-bold text-slate-600 cursor-not-allowed"
+          />
+        </div>
+
         <div class="space-y-1.5">
           <label for="staff-profile-name" class="block text-xs font-bold text-slate-700">
             Họ và tên <span class="text-red-600">*</span>
@@ -166,6 +179,20 @@ function buildProfileHtml(user, status = {}) {
           <p id="err-staff-phone" class="hidden text-xs font-medium text-red-600"></p>
         </div>
 
+        <div class="space-y-1.5">
+          <label for="staff-profile-address" class="block text-xs font-bold text-slate-700">
+            Địa chỉ liên hệ
+          </label>
+          <input
+            id="staff-profile-address"
+            type="text"
+            value="${esc(addressDetail)}"
+            placeholder="Chưa có địa chỉ (nhập nếu muốn lưu)"
+            class="w-full h-11 rounded-xl border border-slate-200 px-3.5 text-sm font-semibold focus:border-red-600 outline-hidden"
+          />
+          <p id="err-staff-address" class="hidden text-xs font-medium text-red-600"></p>
+        </div>
+
         <div id="staff-current-password-wrap" class="hidden space-y-1.5">
           <label for="staff-current-password" class="block text-xs font-bold text-slate-700">
             Mật khẩu hiện tại <span class="text-red-600">*</span> <span class="font-normal text-slate-500">(bắt buộc khi đổi email)</span>
@@ -201,17 +228,36 @@ function setErr(id, msg) {
   el.classList.toggle('hidden', !msg);
 }
 
+function pickDefaultAddress(res) {
+  const payload = res?.data ?? res;
+  const list = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.content)
+      ? payload.content
+      : Array.isArray(payload?.result)
+        ? payload.result
+        : [];
+  if (!list.length) return null;
+  return list.find((a) => a.isDefault) || list[0];
+}
+
 async function initProfilePage({ page, title }) {
   let user = authStore.getUser() || {};
-  renderShell({ page, title, user, mainHtml: buildProfileHtml(user) });
+  let addressRecord = null;
+  renderShell({ page, title, user, mainHtml: buildProfileHtml(user, {}, addressRecord) });
 
   try {
-    const fresh = unwrapResponse(await apiClient.getMyProfile());
+    const [freshRes, addrRes] = await Promise.all([
+      apiClient.getMyProfile(),
+      apiClient.getMyAddresses().catch(() => null),
+    ]);
+    const fresh = unwrapResponse(freshRes);
     if (fresh?.email) {
       user = fresh;
       authStore.setAuth(authStore.getToken(), fresh);
-      renderShell({ page, title, user, mainHtml: buildProfileHtml(user) });
     }
+    addressRecord = addrRes ? pickDefaultAddress(addrRes) : null;
+    renderShell({ page, title, user, mainHtml: buildProfileHtml(user, {}, addressRecord) });
   } catch (error) {
     if (error?.status === 401) {
       handleLogout();
@@ -220,10 +266,10 @@ async function initProfilePage({ page, title }) {
     console.warn('Không thể tải hồ sơ mới nhất:', error);
   }
 
-  bindProfileForm(page, title, user);
+  bindProfileForm(page, title, user, addressRecord);
 }
 
-function bindProfileForm(page, title, currentUser) {
+function bindProfileForm(page, title, currentUser, addressRecord = null) {
   const form = document.getElementById('staff-profile-form');
   const emailInput = document.getElementById('staff-profile-email');
   const pwWrap = document.getElementById('staff-current-password-wrap');
@@ -245,7 +291,9 @@ function bindProfileForm(page, title, currentUser) {
     const fullName = document.getElementById('staff-profile-name')?.value?.trim() || '';
     const email = emailInput?.value?.trim() || '';
     const phone = document.getElementById('staff-profile-phone')?.value?.trim() || '';
+    const addressDetail = document.getElementById('staff-profile-address')?.value?.trim() || '';
     const currentPassword = document.getElementById('staff-current-password')?.value || '';
+    setErr('err-staff-address', '');
     const emailChanged = email.toLowerCase() !== String(currentUser.email || '').toLowerCase();
 
     let valid = true;
@@ -278,15 +326,31 @@ function bindProfileForm(page, title, currentUser) {
         ...(emailChanged ? { currentPassword } : {}),
       }));
       const updatedUser = response?.user || response || { ...currentUser, fullName, email, phone };
+      let nextAddressRecord = addressRecord;
+      if (addressDetail) {
+        const addrPayload = {
+          receiverName: fullName,
+          receiverPhone: phone || currentUser.phone || '0000000000',
+          addressDetail,
+          isDefault: true,
+        };
+        if (addressRecord?.addressId) {
+          await apiClient.updateMyAddress(addressRecord.addressId, addrPayload);
+          nextAddressRecord = { ...addressRecord, ...addrPayload };
+        } else {
+          const created = unwrapResponse(await apiClient.createMyAddress(addrPayload));
+          nextAddressRecord = created?.addressId ? created : { ...addrPayload };
+        }
+      }
       authStore.setAuth(authStore.getToken(), updatedUser);
       toast.success('Đã cập nhật hồ sơ nhân viên thành công!');
       renderShell({
         page,
         title,
         user: updatedUser,
-        mainHtml: buildProfileHtml(updatedUser, { success: 'Đã lưu thay đổi thông tin nhân viên.' }),
+        mainHtml: buildProfileHtml(updatedUser, { success: 'Đã lưu thay đổi thông tin nhân viên.' }, nextAddressRecord),
       });
-      bindProfileForm(page, title, updatedUser);
+      bindProfileForm(page, title, updatedUser, nextAddressRecord);
     } catch (error) {
       if (error?.status === 401) {
         handleLogout();
@@ -298,9 +362,9 @@ function bindProfileForm(page, title, currentUser) {
         page,
         title,
         user: { ...currentUser, fullName, email, phone },
-        mainHtml: buildProfileHtml({ ...currentUser, fullName, email, phone }, { error: message }),
+        mainHtml: buildProfileHtml({ ...currentUser, fullName, email, phone }, { error: message }, addressRecord),
       });
-      bindProfileForm(page, title, currentUser);
+      bindProfileForm(page, title, currentUser, addressRecord);
     }
   });
 }

@@ -117,23 +117,13 @@ function renderOrdersTable() {
       </div>
     </div>
 
-    <!-- Hộp cảnh báo quy trình màu đỏ -->
-    <div class="bg-red-50 border border-red-300 rounded-2xl p-4 sm:p-5 text-xs text-red-900 space-y-1.5 shadow-xs">
-      <div class="flex items-center gap-2 font-bold text-red-950">
-        <i data-lucide="alert-triangle" class="w-4 h-4 text-[#DC2626]"></i>
-        <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng:</span>
-      </div>
-      <p class="leading-relaxed">
-        Sau khi xác nhận đơn hàng (CONFIRMED), nhân viên showroom bấm nút <strong>"Gán Số Seri"</strong> để chọn số seri cho từng sản phẩm cần quản lý seri. Hệ thống chỉ cho phép chuyển sang <strong>Đang giao & lắp đặt (SHIPPING)</strong> khi tất cả sản phẩm bắt buộc đã được gán seri.
-      </p>
-    </div>
-
     <!-- Bảng danh sách đơn hàng -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider text-[11px]">
+              <th class="p-3.5 text-center w-12">STT</th>
               <th class="p-3.5">Mã Đơn</th>
               <th class="p-3.5">Khách Hàng & SĐT</th>
               <th class="p-3.5">Địa Chỉ Lắp Đặt</th>
@@ -146,10 +136,12 @@ function renderOrdersTable() {
           </thead>
           <tbody class="divide-y divide-slate-100">
             ${orders
-              .map((o) => {
+              .map((o, idx) => {
+                const stt = (currentPage - 1) * pageSize + idx + 1;
                 const meta = statusMeta[o.status] || statusMeta.PENDING;
                 return `
                 <tr class="hover:bg-slate-50/60 transition-colors">
+                  <td class="p-3.5 text-center font-mono text-[11px] font-semibold text-slate-500">${stt}</td>
                   <td class="p-3.5 font-mono font-bold text-[#DC2626]">
                     ${esc(o.orderCode || `DH${o.id}`)}
                   </td>

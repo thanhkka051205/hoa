@@ -179,6 +179,7 @@ export const apiClient = {
     return await request("/categories", {
       method: "POST",
       body: categoryData,
+      scope: "admin",
     });
   },
 
@@ -186,12 +187,14 @@ export const apiClient = {
     return await request(`/categories/${id}`, {
       method: "PUT",
       body: categoryData,
+      scope: "admin",
     });
   },
 
   async deleteCategory(id) {
     return await request(`/categories/${id}`, {
       method: "DELETE",
+      scope: "admin",
     });
   },
 

@@ -199,7 +199,8 @@ export const mockService = {
     // 1. Tạo sản phẩm
     const createdProduct = await apiClient.createProduct(payload);
 
-    const productId = createdProduct?.productId ?? createdProduct?.id;
+    const unwrappedProduct = createdProduct?.data ?? createdProduct?.result ?? createdProduct;
+    const productId = unwrappedProduct?.productId ?? unwrappedProduct?.id;
 
     if (!productId) {
       throw new Error('Backend không trả về ID sản phẩm.');

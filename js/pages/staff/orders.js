@@ -9,12 +9,12 @@ import { mountStaffLayout } from "../../components/staff/staffLayout.js";
 import { apiClient } from "../../services/apiClient.js";
 import { formatVND, formatDateTime } from "../../utils/format.js";
 import { esc } from "../../utils/dom.js";
-import { openModal } from "../../components/shared/modal.js";
+import { openModal, confirmDialog } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
+import { renderSearchBar, bindSearchBar } from "../../components/shared/searchBar.js";
 
 const PAGE_SIZE = 20;
 const SERIAL_REGEX = /^[a-zA-Z0-9]{6,20}$/;
-const MARK_PAID_STORAGE_KEY = "ph_staff_marked_paid_orders";
 
 let orders = [];
 let currentPage = 1;
@@ -45,21 +45,6 @@ const STATUS_META = {
     cls: "bg-red-50 text-red-700 border border-red-200",
   },
 };
-
-function getMarkedPaidSet() {
-  try {
-    const raw = JSON.parse(sessionStorage.getItem(MARK_PAID_STORAGE_KEY) || "[]");
-    return new Set(Array.isArray(raw) ? raw.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function markOrderPaidInSession(orderId) {
-  const set = getMarkedPaidSet();
-  set.add(String(orderId));
-  sessionStorage.setItem(MARK_PAID_STORAGE_KEY, JSON.stringify([...set]));
-}
 
 function normalizeStatus(status) {
   const s = String(status || "PENDING").trim().toUpperCase();
@@ -92,8 +77,7 @@ function isVietQrOrder(order) {
 
 function isOrderPaid(order) {
   const payStatus = String(order.paymentStatus || "").toUpperCase();
-  if (payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true) return true;
-  return getMarkedPaidSet().has(String(getOrderId(order)));
+  return payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true;
 }
 
 function statusBadge(status) {
@@ -165,76 +149,46 @@ function renderShell() {
   if (!main) return;
 
   main.innerHTML = `
-    <div class="rounded-2xl border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-900">
-      <div class="flex items-start gap-2.5">
-        <i data-lucide="alert-circle" class="w-4 h-4 text-red-600 shrink-0 mt-0.5"></i>
-        <p class="leading-relaxed">
-          <strong>Quy trình xử lý đơn hàng (BR-13):</strong>
-          Chờ xác nhận → <strong>Xác nhận</strong> (trừ tồn) → <strong>Gán Seri & Giao hàng</strong> (seri 6–20 ký tự chữ/số, không trùng) → <strong>Hoàn tất</strong> (tạo bảo hành).
-          Đơn chuyển khoản phải bấm <strong>Đã nhận tiền</strong> trước khi hoàn tất.
-        </p>
-      </div>
-    </div>
+    ${renderSearchBar({
+      prefix: "staff-order",
+      searchValue: searchKeyword,
+      placeholder: "Tìm theo mã đơn, tên khách, số điện thoại...",
+      selectPlaceholder: "Tất cả trạng thái",
+      selectValue: filterStatus === "ALL" ? "" : filterStatus,
+      selectOptions: [
+        { value: "PENDING", label: "Chờ xác nhận" },
+        { value: "CONFIRMED", label: "Đã xác nhận" },
+        { value: "SHIPPING", label: "Đang giao & lắp" },
+        { value: "COMPLETED", label: "Hoàn tất" },
+        { value: "CANCELLED", label: "Đã hủy" },
+      ],
+    })}
 
-    <section class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-          <div class="relative min-w-[240px] flex-1 sm:flex-none">
-            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input
-              id="staff-order-search"
-              type="text"
-              value="${esc(searchKeyword)}"
-              placeholder="Tìm mã đơn, tên khách, SĐT..."
-              class="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:border-[#DC2626] outline-hidden"
-            />
-          </div>
-          <select
-            id="staff-order-status"
-            class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 bg-white focus:border-[#DC2626] outline-hidden"
-          >
-            <option value="ALL" ${filterStatus === "ALL" ? "selected" : ""}>Tất cả trạng thái</option>
-            <option value="PENDING" ${filterStatus === "PENDING" ? "selected" : ""}>Chờ xác nhận</option>
-            <option value="CONFIRMED" ${filterStatus === "CONFIRMED" ? "selected" : ""}>Đã xác nhận</option>
-            <option value="SHIPPING" ${filterStatus === "SHIPPING" ? "selected" : ""}>Đang giao & lắp</option>
-            <option value="COMPLETED" ${filterStatus === "COMPLETED" ? "selected" : ""}>Hoàn tất</option>
-            <option value="CANCELLED" ${filterStatus === "CANCELLED" ? "selected" : ""}>Đã hủy</option>
-          </select>
-          <button
-            type="button"
-            id="staff-order-refresh"
-            class="h-10 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-            <span>Tải lại</span>
-          </button>
-        </div>
-
-        <div class="text-xs font-semibold text-slate-500">
-          Tổng đơn: <span class="text-slate-900 font-bold" id="staff-order-total">${totalOrders}</span> đơn (tối đa ${PAGE_SIZE} đơn/trang)
-        </div>
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500 font-semibold">
+        <span>Tổng đơn: <strong class="text-slate-900" id="staff-order-total">${totalOrders}</strong> đơn (tối đa ${PAGE_SIZE} đơn/trang)</span>
       </div>
 
       <div id="staff-orders-table-wrap" class="overflow-x-auto">
         <div class="py-12 text-center text-sm text-slate-400">Đang tải danh sách đơn hàng...</div>
       </div>
 
-      <div id="staff-orders-pagination" class="flex items-center justify-between pt-2 border-t border-slate-100 text-sm"></div>
+      <div id="staff-orders-pagination" class="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-sm"></div>
     </section>
   `;
 
-  document.getElementById("staff-order-search")?.addEventListener("input", (e) => {
-    searchKeyword = e.target.value;
-    renderTable();
-  });
-
-  document.getElementById("staff-order-status")?.addEventListener("change", (e) => {
-    filterStatus = e.target.value;
-    renderTable();
-  });
-
-  document.getElementById("staff-order-refresh")?.addEventListener("click", () => {
-    loadOrders();
+  bindSearchBar({
+    prefix: "staff-order",
+    onSearch: ({ keyword, selectValue }) => {
+      searchKeyword = keyword;
+      filterStatus = selectValue || "ALL";
+      renderTable();
+    },
+    onReset: () => {
+      searchKeyword = "";
+      filterStatus = "ALL";
+      renderTable();
+    },
   });
 
   window.lucide?.createIcons();
@@ -354,22 +308,26 @@ function renderTable() {
     <table class="w-full text-sm text-left min-w-[900px]">
       <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-y border-slate-200">
         <tr>
+          <th class="px-3 py-3 text-center w-12">STT</th>
           <th class="px-3.5 py-3">Mã đơn</th>
           <th class="px-3.5 py-3">Khách hàng</th>
           <th class="px-3.5 py-3">Tổng tiền</th>
           <th class="px-3.5 py-3">Thanh toán</th>
           <th class="px-3.5 py-3">Trạng thái</th>
-          <th class="px-3.5 py-3">Thao tác hợp lệ</th>
+          <th class="px-3.5 py-3">Thao tác</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
         ${filtered
-          .map((order) => {
+          .map((order, idx) => {
+            const stt = (currentPage - 1) * PAGE_SIZE + idx + 1;
+            const id = getOrderId(order);
             const name = order.receiverName || order.customerName || "Khách hàng";
             const phone = order.receiverPhone || order.phone || "";
             const created = order.createdAt || order.orderDate || "";
             return `
-              <tr class="hover:bg-slate-50/80 align-top">
+              <tr data-order-row="${esc(id)}" class="hover:bg-slate-50/80 align-top transition-opacity">
+                <td class="px-3 py-3.5 text-center font-mono text-xs text-slate-500 font-semibold">${stt}</td>
                 <td class="px-3.5 py-3.5">
                   <div class="font-bold text-slate-900 font-mono">${esc(getOrderCode(order))}</div>
                   <div class="text-[11px] text-slate-500 mt-0.5">${esc(formatDateTime(created) || "-")}</div>
@@ -504,27 +462,70 @@ function openDetailModal(order) {
 
   openModal({
     title: `Chi tiết đơn hàng ${getOrderCode(order)}`,
-    content: bodyHtml,
-    size: "lg",
+    bodyHtml,
+    maxWidth: "760px",
   });
 }
 
+function setOrderRowLoading(orderId, loading) {
+  const row = document.querySelector(`tr[data-order-row="${CSS.escape(String(orderId))}"]`);
+  if (!row) return;
+  row.classList.toggle("opacity-50", loading);
+  row.classList.toggle("pointer-events-none", loading);
+}
+
 async function handleStatusChange(order, nextStatus, confirmText) {
-  if (!confirm(confirmText)) return;
+  const confirmed = await confirmDialog({
+    title: "Xác nhận thao tác",
+    message: confirmText,
+    confirmText: "Xác nhận",
+    cancelText: "Hủy",
+    danger: nextStatus === "CANCELLED",
+  });
+  if (!confirmed) return;
+  const orderId = getOrderId(order);
+  setOrderRowLoading(orderId, true);
   try {
-    await apiClient.updateOrderStatus(getOrderId(order), nextStatus);
+    await apiClient.updateOrderStatus(orderId, nextStatus);
+    order.status = nextStatus;
+    if (nextStatus === "COMPLETED") {
+      order.paymentStatus = "PAID";
+      order.paid = true;
+    }
     toast.success(`Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`);
-    await loadOrders();
+    renderTable();
   } catch (err) {
+    setOrderRowLoading(orderId, false);
     toast.error(err?.message || "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).");
   }
 }
 
-function handleMarkPaid(order) {
-  if (!confirm(`Xác nhận đã nhận tiền chuyển khoản cho đơn ${getOrderCode(order)}?`)) return;
-  markOrderPaidInSession(getOrderId(order));
-  toast.success("Đã ghi nhận Đã nhận tiền (trong phiên làm việc hiện tại). Bạn có thể bấm Hoàn tất.");
-  renderTable();
+async function handleMarkPaid(order) {
+  const confirmed = await confirmDialog({
+    title: "Xác nhận thanh toán",
+    message: `Xác nhận đã nhận tiền chuyển khoản cho đơn ${getOrderCode(order)}?`,
+    confirmText: "Đã nhận tiền",
+    cancelText: "Hủy",
+  });
+  if (!confirmed) return;
+  try {
+    const res = await apiClient.createPayment({
+      orderId: getOrderId(order),
+      method: "VIETQR",
+      amount: Number(order.totalAmount ?? order.finalAmount ?? 0),
+      status: "paid",
+    });
+    if (!res?.synced || res?.localOnly) {
+      toast.error("Backend chưa lưu được trạng thái Đã nhận tiền (không lưu tạm local).");
+      return;
+    }
+    order.paymentStatus = "PAID";
+    order.paid = true;
+    toast.success(`Đã ghi nhận thanh toán đơn ${getOrderCode(order)} lên hệ thống.`);
+    renderTable();
+  } catch (err) {
+    toast.error(err?.message || "Không thể ghi nhận thanh toán lên hệ thống.");
+  }
 }
 
 async function handleCompleteOrder(order) {
@@ -585,8 +586,8 @@ function openSerialAndShipModal(order) {
 
   const modalApi = openModal({
     title: `Gán seri & Giao hàng · ${getOrderCode(order)}`,
-    content: formHtml,
-    size: "md",
+    bodyHtml: formHtml,
+    maxWidth: "520px",
   });
 
   const form = document.getElementById("staff-serial-ship-form");
@@ -630,9 +631,14 @@ function openSerialAndShipModal(order) {
         await apiClient.assignSerialManually(pair.itemId, pair.serialNo);
       }
       await apiClient.updateOrderStatus(getOrderId(order), "SHIPPING");
+      assignments.forEach((pair) => {
+        const it = getOrderItems(order).find((i) => String(getOrderItemId(i)) === String(pair.itemId));
+        if (it) it.serialNo = pair.serialNo;
+      });
+      order.status = "SHIPPING";
       toast.success(`Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`);
       modalApi?.close?.();
-      await loadOrders();
+      renderTable();
     } catch (err) {
       showErr(err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.");
       toast.error(err?.message || "Không thể gán seri & giao hàng.");

@@ -11,6 +11,7 @@ import { formatVND } from '../../utils/format.js';
 import { esc } from '../../utils/dom.js';
 import { openModal, confirmDialog } from '../../components/shared/modal.js';
 import { toast } from '../../components/shared/toast.js';
+import { renderSearchBar, bindSearchBar } from '../../components/shared/searchBar.js';
 
 let allProducts = [];
 let products = [];
@@ -97,47 +98,15 @@ function renderProductsTable() {
       </button>
     </div>
 
-    <!-- Thanh tìm kiếm & lọc danh mục -->
-    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
-      <div class="relative flex-1">
-        <input
-          type="text"
-          id="admin-product-search"
-          value="${esc(searchKeyword)}"
-          placeholder="Tìm theo tên thiết bị hoặc thương hiệu..."
-          class="w-full h-10 pl-3.5 pr-9 rounded-xl border border-slate-200 text-xs font-medium outline-hidden focus:border-[#DC2626]"
-        />
-      </div>
-
-      <select
-        id="admin-product-category"
-        class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-hidden focus:border-[#DC2626]"
-      >
-        <option value="">Tất cả danh mục</option>
-        ${Object.entries(categoryNameMap)
-          .map(
-            ([id, label]) =>
-              `<option value="${id}" ${String(selectedCategoryId) === String(id) ? 'selected' : ''}>${esc(label)}</option>`
-          )
-          .join('')}
-      </select>
-
-      <button
-        type="button"
-        id="admin-product-search-btn"
-        class="h-10 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
-      >
-        Tìm kiếm
-      </button>
-
-      <button
-        type="button"
-        id="admin-product-reset-btn"
-        class="h-10 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
-      >
-        Đặt lại
-      </button>
-    </div>
+    <!-- Thanh tìm kiếm & lọc danh mục (component tái sử dụng) -->
+    ${renderSearchBar({
+      prefix: 'admin-product',
+      searchValue: searchKeyword,
+      placeholder: 'Tìm theo tên thiết bị hoặc thương hiệu...',
+      selectPlaceholder: 'Tất cả danh mục',
+      selectValue: selectedCategoryId,
+      selectOptions: Object.entries(categoryNameMap).map(([id, label]) => ({ value: id, label })),
+    })}
 
     <!-- Bảng danh sách sản phẩm -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -145,9 +114,10 @@ function renderProductsTable() {
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider text-[11px]">
+              <th class="p-3.5 text-center w-12">STT</th>
               <th class="p-3.5">Ảnh</th>
               <th class="p-3.5">Tên Thiết Bị & Hãng</th>
-              <th class="p-3.5">Ngành Hàng</th>
+              <th class="p-3.5">Danh Mục</th>
               <th class="p-3.5 text-right">Giá Bán Thấp Nhất</th>
               <th class="p-3.5 text-center">Tồn Kho</th>
               <th class="p-3.5 text-center">Bảo Hành</th>
@@ -158,7 +128,7 @@ function renderProductsTable() {
           </thead>
 
           <tbody class="divide-y divide-slate-100">
-            ${products.map(p => {
+            ${products.map((p, idx) => {
               const lowestPrice = p.variants && p.variants.length > 0
                 ? Math.min(...p.variants.map(v => v.price))
                 : (p.price || 0);
@@ -169,6 +139,7 @@ function renderProductsTable() {
 
               return `
                 <tr class="hover:bg-slate-50/60 transition-colors">
+                  <td class="p-3.5 text-center font-mono text-[11px] font-semibold text-slate-500">${(currentPage - 1) * pageSize + idx + 1}</td>
                   <td class="p-3.5">
                     <div class="w-12 h-12 rounded-xl bg-slate-50 border border-slate-200 p-1 flex items-center justify-center shrink-0">
                       <img
@@ -314,26 +285,20 @@ function renderProductsTable() {
 }
 
 function bindProductEvents() {
-  const runSearch = () => {
-    searchKeyword = document.getElementById('admin-product-search')?.value || '';
-    selectedCategoryId = document.getElementById('admin-product-category')?.value || '';
-    currentPage = 1;
-    applyProductFilterAndPage();
-  };
-
-  document.getElementById('admin-product-search-btn')?.addEventListener('click', runSearch);
-  document.getElementById('admin-product-search')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      runSearch();
-    }
-  });
-  document.getElementById('admin-product-category')?.addEventListener('change', runSearch);
-  document.getElementById('admin-product-reset-btn')?.addEventListener('click', () => {
-    searchKeyword = '';
-    selectedCategoryId = '';
-    currentPage = 1;
-    applyProductFilterAndPage();
+  bindSearchBar({
+    prefix: 'admin-product',
+    onSearch: ({ keyword, selectValue }) => {
+      searchKeyword = keyword;
+      selectedCategoryId = selectValue;
+      currentPage = 1;
+      applyProductFilterAndPage();
+    },
+    onReset: () => {
+      searchKeyword = '';
+      selectedCategoryId = '';
+      currentPage = 1;
+      applyProductFilterAndPage();
+    },
   });
 
   // Trang trước
@@ -546,42 +511,54 @@ function openProductModal(editing = null) {
           />
         </div>
 
-        <!-- Ngành hàng và thương hiệu -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- Danh mục và thương hiệu -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
 
           <div>
-            <label class="block font-bold text-slate-700 mb-1">
-              Ngành hàng:
-            </label>
+            <div class="h-5 flex items-center justify-between mb-1">
+              <label for="p-category" class="block font-bold text-slate-700">
+                Danh mục:
+              </label>
+              <button
+                type="button"
+                id="btn-toggle-new-cat"
+                class="text-[11px] font-bold text-[#DC2626] hover:underline cursor-pointer"
+              >
+                + Tạo danh mục
+              </button>
+            </div>
 
             <select
               id="p-category"
               class="w-full h-10 px-3 border border-slate-200 rounded-xl font-semibold focus:border-[#DC2626] outline-hidden"
             >
-              <option value="1" ${editing?.categoryId === 1 ? 'selected' : ''}>
-                Ti vi
-              </option>
-
-              <option value="2" ${editing?.categoryId === 2 ? 'selected' : ''}>
-                Điều hòa
-              </option>
-
-              <option value="3" ${editing?.categoryId === 3 ? 'selected' : ''}>
-                Tủ lạnh
-              </option>
-
-              <option value="4" ${editing?.categoryId === 4 ? 'selected' : ''}>
-                Quạt
-              </option>
-
-              <option value="5" ${editing?.categoryId === 5 ? 'selected' : ''}>
-                Nồi cơm điện
-              </option>
+              ${Object.entries(categoryNameMap)
+                .map(
+                  ([id, label]) =>
+                    `<option value="${esc(id)}" ${String(editing?.categoryId) === String(id) ? 'selected' : ''}>${esc(label)}</option>`
+                )
+                .join('')}
             </select>
+
+            <div id="new-cat-box" class="hidden mt-2 flex gap-2">
+              <input
+                type="text"
+                id="new-cat-name"
+                placeholder="Nhập tên danh mục mới..."
+                class="flex-1 h-9 px-3 border border-slate-200 rounded-lg text-xs outline-hidden focus:border-[#DC2626]"
+              />
+              <button
+                type="button"
+                id="btn-save-new-cat"
+                class="h-9 px-3 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                Lưu
+              </button>
+            </div>
           </div>
 
           <div>
-            <label class="block font-bold text-slate-700 mb-1">
+            <label class="h-5 flex items-center font-bold text-slate-700 mb-1">
               Thương hiệu:
             </label>
 
@@ -598,7 +575,7 @@ function openProductModal(editing = null) {
         <!-- Bảo hành -->
         <div>
           <label class="block font-bold text-slate-700 mb-1">
-            Bảo hành (tháng):
+            Bảo hành tháng:
           </label>
 
           <input
@@ -613,7 +590,7 @@ function openProductModal(editing = null) {
         <!-- Upload ảnh sản phẩm -->
         <div class="space-y-2">
           <label class="block font-bold text-slate-700">
-            Ảnh sản phẩm (tối đa 5 ảnh):
+            Ảnh sản phẩm:
           </label>
 
           <input
@@ -693,7 +670,7 @@ function openProductModal(editing = null) {
             />
 
             <span class="font-bold text-slate-700">
-              Quản lý theo Số Seri chính hãng (trackSerial)
+              Quản lý theo Số Seri chính hãng
             </span>
           </label>
 
@@ -706,7 +683,7 @@ function openProductModal(editing = null) {
             />
 
             <span class="font-bold text-slate-700">
-              Hiển thị sản phẩm trên website (isVisible)
+              Hiển thị sản phẩm trên website
             </span>
           </label>
         </div>
@@ -714,7 +691,7 @@ function openProductModal(editing = null) {
         <!-- Mô tả -->
         <div>
           <label class="block font-bold text-slate-700 mb-1">
-            Mô tả sản phẩm chi tiết (Backend PhaHang):
+            Mô tả sản phẩm chi tiết:
           </label>
 
           <textarea
@@ -741,6 +718,61 @@ function openProductModal(editing = null) {
   });
 
   const saveBtn = modal.element.querySelector('#btn-save-prod');
+
+  // Tạo nhanh danh mục mới gọi API thật
+  const toggleCatBtn = modal.element.querySelector('#btn-toggle-new-cat');
+  const newCatBox = modal.element.querySelector('#new-cat-box');
+  const newCatInput = modal.element.querySelector('#new-cat-name');
+  const saveNewCatBtn = modal.element.querySelector('#btn-save-new-cat');
+  const catSelectEl = modal.element.querySelector('#p-category');
+
+  toggleCatBtn?.addEventListener('click', () => {
+    newCatBox?.classList.toggle('hidden');
+    if (!newCatBox?.classList.contains('hidden')) newCatInput?.focus();
+  });
+
+  saveNewCatBtn?.addEventListener('click', async () => {
+    const name = newCatInput?.value?.trim() || '';
+    if (!name) {
+      toast.warning('Vui lòng nhập tên danh mục.');
+      newCatInput?.focus();
+      return;
+    }
+    saveNewCatBtn.disabled = true;
+    saveNewCatBtn.textContent = '...';
+    try {
+      const res = await apiClient.createCategory({ name });
+      const created = res?.data ?? res?.result ?? res;
+      const newId = created?.id ?? created?.categoryId;
+      if (!newId) {
+        toast.error('Backend không trả về mã danh mục mới.');
+        return;
+      }
+      categoryNameMap[newId] = created?.name || name;
+      if (catSelectEl) {
+        const opt = document.createElement('option');
+        opt.value = String(newId);
+        opt.textContent = categoryNameMap[newId];
+        opt.selected = true;
+        catSelectEl.appendChild(opt);
+      }
+      const filterSelect = document.getElementById('admin-product-select');
+      if (filterSelect) {
+        const opt2 = document.createElement('option');
+        opt2.value = String(newId);
+        opt2.textContent = categoryNameMap[newId];
+        filterSelect.appendChild(opt2);
+      }
+      if (newCatInput) newCatInput.value = '';
+      newCatBox?.classList.add('hidden');
+      toast.success(`Đã tạo danh mục "${categoryNameMap[newId]}".`);
+    } catch (err) {
+      toast.error(err?.message || 'Không thể tạo danh mục mới.');
+    } finally {
+      saveNewCatBtn.disabled = false;
+      saveNewCatBtn.textContent = 'Lưu';
+    }
+  });
 
   const imageInput = modal.element.querySelector('#p-images');
   const imagePreview = modal.element.querySelector('#p-image-preview');
@@ -1080,8 +1112,8 @@ function openProductModal(editing = null) {
         return;
       }
 
-      if (!Number.isInteger(warrantyMonths) || warrantyMonths < 0) {
-        toast.warning('Thời hạn bảo hành phải là số nguyên không âm!');
+      if (!Number.isInteger(warrantyMonths) || warrantyMonths < 0 || warrantyMonths > 60) {
+        toast.warning('Thời hạn bảo hành phải từ 0 đến 60 tháng!');
         return;
       }
 
@@ -1136,13 +1168,13 @@ function openProductModal(editing = null) {
           );
 
           toast.success(
-            `Đã cập nhật sản phẩm và các biến thể "$${name}"`
+            `Đã cập nhật sản phẩm "${name}"`
           );
         } else {
           await mockService.createProduct(productData, selectedImages);
 
           toast.success(
-            `Đã tạo thông tin cơ bản của sản phẩm "${name}"`
+            `Đã thêm sản phẩm "${name}" thành công`
           );
         }
 
