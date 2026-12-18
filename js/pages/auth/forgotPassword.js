@@ -60,7 +60,6 @@ function renderForgotPasswordPage() {
             </span>
           </a>
           <h1 style="font-size:21px;font-weight:800;color:#0f172a;margin:0 0 4px;">Quên mật khẩu</h1>
-          <p style="font-size:13px;color:#64748b;margin:0;">Nhập email, mật khẩu hiện tại và mật khẩu mới</p>
         </div>
 
         <form id="ph-forgot-password-form" novalidate>
@@ -77,13 +76,6 @@ function renderForgotPasswordPage() {
             />
             <div id="err-fp-email" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
           </div>
-
-          ${passwordFieldHtml({
-            id: "fp-currentPassword",
-            name: "currentPassword",
-            label: "Mật khẩu hiện tại",
-            placeholder: "Nhập mật khẩu hiện tại",
-          })}
 
           ${passwordFieldHtml({
             id: "fp-newPassword",
@@ -189,11 +181,6 @@ function bindEvents() {
       valid = false;
     } else if (!emailRegex.test(email)) {
       setError("fp-email", "Email không đúng định dạng.");
-      valid = false;
-    }
-
-    if (!currentPassword) {
-      setError("fp-currentPassword", "Vui lòng nhập mật khẩu hiện tại.");
       valid = false;
     }
 
