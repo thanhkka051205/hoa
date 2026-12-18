@@ -1,0 +1,670 @@
+/**
+- Script trang Thanh Toán (checkout.html)
+- Tuân thủ UI-05 (bắt buộc *, lỗi tiếng Việt nội dòng dưới input)
+- Phương thức thanh toán: COD (đã loại bỏ VietQR)
+ */
+import { mountHeader } from "../../components/shared/header.js";
+import { mountFooter } from "../../components/shared/footer.js";
+import { cartStore } from "../../stores/cartStore.js";
+import { authStore } from "../../stores/authStore.js";
+import { formatVND } from "../../utils/format.js";
+import { esc } from "../../utils/dom.js";
+import { toast } from "../../components/shared/toast.js";
+import { confirmDialog } from "../../components/shared/modal.js";
+import { requireCustomer } from "../../guards/roleGuard.js";
+import { applyVoucherCode, openVoucherPicker } from "../../components/customer/voucherPicker.js";
+import {
+  showFieldError,
+  clearFieldError,
+} from "../../utils/validate.js";
+import { API_BASE_URL, apiClient } from "../../services/apiClient.js";
+
+const paymentMethod = "COD";
+const CHECKOUT_SELECTION_KEY = "ph_selected_cart_item_ids";
+const APPLIED_VOUCHER_KEY = "ph_applied_checkout_voucher";
+let savedAddresses = [];
+let selectedAddressId = "new";
+let saveAddressForLater = true;
+let manualAddressDraft = { name: "", phone: "", address: "" };
+let appliedVoucher = null;
+let orderSubmitted = false;
+let leaveWarningInstalled = false;
+
+function unwrapPayload(res) {
+  if (!res || typeof res !== "object") return res;
+  if (res.data && typeof res.data === "object") return res.data;
+  if (res.result && typeof res.result === "object") return res.result;
+  return res;
+}
+
+function unwrapList(res) {
+  const data = unwrapPayload(res);
+  if (Array.isArray(data)) return data;
+  if (Array.isArray(data?.content)) return data.content;
+  return [];
+}
+
+function normalizeAddress(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const addressId = raw.addressId ?? raw.id;
+  if (addressId === undefined || addressId === null || addressId === "") return null;
+  return {
+    ...raw,
+    addressId,
+    receiverName: raw.receiverName || raw.fullName || "",
+    receiverPhone: raw.receiverPhone || raw.phone || "",
+    addressDetail: raw.addressDetail || raw.address || "",
+    isDefault: Boolean(raw.isDefault),
+  };
+}
+
+function getCartSelectionKey(item) {
+  return String(item.cartItemId ?? item.variantId ?? item.id ?? item.productId);
+}
+
+function getCheckoutItems() {
+  const items = cartStore.getItems();
+  const selection = sessionStorage.getItem(CHECKOUT_SELECTION_KEY);
+  if (selection === null) return items;
+
+  const selectedIds = JSON.parse(selection);
+  if (!Array.isArray(selectedIds)) {
+    throw new Error("Danh sách sản phẩm thanh toán không hợp lệ.");
+  }
+  const selectedKeys = new Set(selectedIds.map(String));
+  return items.filter((item) => selectedKeys.has(getCartSelectionKey(item)));
+}
+
+function getSubtotal(items) {
+  return items.reduce(
+    (total, item) =>
+      total + getItemPrice(item) * (Number(item.quantity) || 0),
+    0,
+  );
+}
+
+function getItemPrice(item) {
+  return Number(item.price ?? item.unitPrice ?? item.variant?.price) || 0;
+}
+
+function getItemImage(item) {
+  const image = item.image ?? item.thumbnail ?? item.imageUrl ?? item.product?.images?.[0];
+  const imageUrl = typeof image === "string" ? image : image?.url ?? image?.imageUrl ?? "";
+  if (!imageUrl) {
+    return "https://storage.googleapis.com/teko-gae.appspot.com/media/image/2024/9/6/7c2a0825-271d-44ea-ab30-f8ac235548c5/image.png";
+  }
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+  if (imageUrl.startsWith("//")) return `https:${imageUrl}`;
+  const backendOrigin = new URL(API_BASE_URL, window.location.origin).origin;
+  return `${backendOrigin}/${imageUrl.replace(/^\/+/, "")}`;
+}
+
+export async function initCheckoutPage() {
+  if (!requireCustomer()) return;
+  mountHeader();
+  mountFooter();
+  await cartStore.ensureLoaded();
+
+  const items = getCheckoutItems();
+  if (items.length === 0) {
+    window.location.href = "/customer/cart.html";
+    return;
+  }
+
+  const user = authStore.getUser();
+  manualAddressDraft = {
+    name: user?.fullName || "",
+    phone: user?.phone || "",
+    address: user?.address || "",
+  };
+  try {
+    savedAddresses = unwrapList(await apiClient.getMyAddresses())
+      .map(normalizeAddress)
+      .filter(Boolean)
+      .sort((left, right) => {
+        if (left.isDefault !== right.isDefault) return left.isDefault ? -1 : 1;
+        return Number(right.addressId) - Number(left.addressId);
+      });
+    const defaultAddress = savedAddresses.find((address) => address.isDefault) || savedAddresses[0];
+    selectedAddressId = defaultAddress ? String(defaultAddress.addressId) : "new";
+    saveAddressForLater = savedAddresses.length === 0;
+  } catch (error) {
+    console.error("Không thể tải địa chỉ giao hàng đã lưu:", error);
+    savedAddresses = [];
+    selectedAddressId = "new";
+    saveAddressForLater = true;
+    toast.error(`Không thể tải địa chỉ đã lưu: ${error?.message || "Vui lòng thử lại."}`);
+  }
+  try {
+    const storedVoucher = sessionStorage.getItem(APPLIED_VOUCHER_KEY);
+    appliedVoucher = storedVoucher ? JSON.parse(storedVoucher) : null;
+    if (appliedVoucher?.code) {
+      appliedVoucher = {
+        ...await applyVoucherCode(appliedVoucher.code, getSubtotal(items)),
+        subtotal: getSubtotal(items),
+      };
+      sessionStorage.setItem(APPLIED_VOUCHER_KEY, JSON.stringify(appliedVoucher));
+    }
+  } catch (error) {
+    sessionStorage.removeItem(APPLIED_VOUCHER_KEY);
+    appliedVoucher = null;
+    toast.warning(error?.message || "Voucher không còn đủ điều kiện và đã được gỡ.");
+  }
+
+  renderCheckout();
+  installLeaveConfirmation();
+}
+
+function renderCheckout() {
+  const container = document.getElementById("checkout-page-container");
+  if (!container) return;
+
+  const curName = document.getElementById("checkout-name")?.value;
+  const curPhone = document.getElementById("checkout-phone")?.value;
+  const curEmail = document.getElementById("checkout-email")?.value;
+  const curAddr = document.getElementById("checkout-address")?.value;
+  const curNotes = document.getElementById("checkout-notes")?.value;
+  const selectedAddress = savedAddresses.find(
+    (address) => String(address.addressId) === String(selectedAddressId),
+  );
+  const isManualAddress = !selectedAddress;
+
+  const items = getCheckoutItems();
+  const subtotal = getSubtotal(items);
+  const discountAmount = appliedVoucher ? appliedVoucher.discountAmount : 0;
+  const finalTotal = Math.max(0, subtotal - discountAmount);
+  const user = authStore.getUser();
+
+  const valName = selectedAddress?.receiverName ?? (curName !== undefined ? curName : manualAddressDraft.name || user?.fullName || "");
+  const valPhone = selectedAddress?.receiverPhone ?? (curPhone !== undefined ? curPhone : manualAddressDraft.phone || user?.phone || "");
+  const valEmail = curEmail !== undefined ? curEmail : user?.email || "";
+  const valAddr = selectedAddress?.addressDetail ?? (curAddr !== undefined ? curAddr : manualAddressDraft.address || user?.address || "");
+  const valNotes = curNotes !== undefined ? curNotes : "";
+
+  container.innerHTML = `
+    <div class="space-y-6 pb-16 max-w-5xl mx-auto">
+      <!-- Tiêu đề -->
+      <div class="border-b border-slate-200 pb-4 flex items-center justify-between">
+        <div>
+          <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+            <i data-lucide="shield-check" class="w-6 h-6 text-[#DC2626]"></i>
+            <span>Thông Tin Đặt Hàng & Thanh Toán</span>
+          </h1>
+          <p class="text-xs text-slate-500 mt-1">
+            Giao hàng siêu tốc 2h - Miễn phí công thợ lắp đặt tận nơi tại Gia Lâm, Hà Nội
+          </p>
+        </div>
+
+        <a href="/customer/cart.html" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#DC2626] transition-colors">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          <span>Sửa giỏ hàng</span>
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <!-- Cột trái: Form người nhận & Phương thức thanh toán -->
+        <div class="lg:col-span-7 space-y-6">
+          <!-- Khối 1: Thông tin người nhận -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
+              <i data-lucide="user" class="w-4 h-4 text-[#DC2626]"></i>
+              <span>1. Thông Tin Người Nhận Hàng</span>
+            </h3>
+
+            <div class="space-y-3.5 text-xs">
+              ${savedAddresses.length ? `
+                <div class="space-y-1">
+                  <label for="checkout-saved-address" class="block font-bold text-slate-700">Địa chỉ đã lưu:</label>
+                  <select id="checkout-saved-address" class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold">
+                    <option value="new" ${isManualAddress ? "selected" : ""}>Nhập địa chỉ mới</option>
+                    ${savedAddresses.map((address) => `
+                      <option value="${esc(address.addressId)}" ${String(address.addressId) === String(selectedAddressId) ? "selected" : ""}>
+                        ${Boolean(address.isDefault) ? "Mặc định · " : ""}${esc(address.receiverName)} · ${esc(address.receiverPhone)} · ${esc(address.addressDetail)}
+                      </option>
+                    `).join("")}
+                  </select>
+                </div>
+              ` : ''}
+              <div class="space-y-1">
+                <label class="block font-bold text-slate-700">Họ và tên người nhận <span class="text-[#DC2626]">*</span>:</label>
+                <input
+                  type="text"
+                  id="checkout-name"
+                  value="${esc(valName)}"
+                  placeholder="Ví dụ: Nguyễn Văn An"
+                  class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+                  ${isManualAddress ? "" : "readonly"}
+                  required
+                />
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="space-y-1">
+                  <label class="block font-bold text-slate-700">Số điện thoại liên hệ <span class="text-[#DC2626]">*</span>:</label>
+                  <input
+                    type="tel"
+                    id="checkout-phone"
+                    value="${esc(valPhone)}"
+                    placeholder="Ví dụ: 0988123456"
+                    class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden font-mono"
+                    ${isManualAddress ? "" : "readonly"}
+                    required
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label class="block font-bold text-slate-700">Địa chỉ Email:</label>
+                  <input
+                    type="email"
+                    id="checkout-email"
+                    value="${esc(valEmail)}"
+                    placeholder="nhanvien@phahang.vn"
+                    class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <label class="block font-bold text-slate-700">Địa chỉ giao hàng & Lắp đặt <span class="text-[#DC2626]">*</span>:</label>
+                <input
+                  type="text"
+                  id="checkout-address"
+                  value="${esc(valAddr)}"
+                  placeholder="Ví dụ: Số 25, ngõ 8, đường Đình Xuyên, Gia Lâm, Hà Nội"
+                  autocomplete="off"
+                  class="w-full h-10 px-3.5 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+                  ${isManualAddress ? "" : "readonly"}
+                  required
+                />
+              </div>
+              ${isManualAddress ? `
+                <label class="flex items-center gap-2 text-xs font-medium text-slate-700">
+                  <input id="checkout-save-address" type="checkbox" ${saveAddressForLater ? "checked" : ""}>
+                  Lưu địa chỉ cho lần sau
+                </label>
+              ` : ''}
+
+              <div class="space-y-1">
+                <label class="block font-bold text-slate-700">Ghi chú cho kỹ thuật viên lắp đặt (nếu có):</label>
+                <textarea
+                  id="checkout-notes"
+                  rows="2"
+                  placeholder="Ví dụ: Lắp đặt tầng 2, cần mang theo thang dây và giá treo tivi..."
+                  class="w-full p-3 border border-slate-200 rounded-xl text-xs font-semibold focus:border-[#DC2626] outline-hidden"
+                >${esc(valNotes)}</textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Khối 2: Phương thức thanh toán (COD) -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2 pb-2 border-b border-slate-100">
+              <i data-lucide="credit-card" class="w-4 h-4 text-[#DC2626]"></i>
+              <span>2. Phương Thức Thanh Toán</span>
+            </h3>
+
+            <div class="space-y-3 text-xs">
+              <!-- Lựa chọn: COD -->
+              <label class="flex items-start gap-3 p-3.5 rounded-xl border border-[#DC2626] bg-red-50/50 cursor-pointer transition-all">
+                <input type="radio" name="payment-method" value="COD" checked class="mt-0.5 text-[#DC2626] focus:ring-[#DC2626]" />
+                <div>
+                  <div class="font-bold text-slate-900 flex items-center gap-2">
+                    <span>Thanh toán khi nhận hàng & Lắp đặt (COD)</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">Khuyên dùng</span>
+                  </div>
+                  <p class="text-slate-500 text-[11px] mt-0.5">
+                    Kỹ thuật viên giao hàng tận nhà, cắm điện kiểm tra máy chạy êm mới thu tiền mặt hoặc quẹt thẻ.
+                  </p>
+                </div>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cột phải: Tóm tắt đơn hàng & Áp dụng Voucher -->
+        <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24">
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-5">
+            <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider pb-3 border-b border-slate-100 flex items-center justify-between">
+              <span>Chi Tiết Đơn Hàng (${items.length} sp)</span>
+              <i data-lucide="shopping-bag" class="w-4 h-4 text-slate-400"></i>
+            </h3>
+
+            <!-- Danh sách sp rút gọn -->
+            <div class="divide-y divide-slate-100 max-h-60 overflow-y-auto space-y-2 text-xs">
+              ${items
+                .map((item) => {
+                  const pName =
+                    item.productName ||
+                    item.product?.name ||
+                    "Thiết bị điện máy";
+                  const pPrice = getItemPrice(item);
+                  const pImage = getItemImage(item);
+                  return `
+                <div class="flex items-center gap-3 pt-2">
+                  <div class="w-12 h-12 rounded-lg bg-slate-50 border border-slate-200 p-1 shrink-0">
+                    <img src="${esc(pImage)}" alt="${esc(pName)}" class="w-full h-full object-contain" />
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <p class="font-bold text-slate-900 truncate">${esc(pName)}</p>
+                    <p class="text-[11px] text-slate-500 font-mono">SL: ${item.quantity} × ${formatVND(pPrice)}</p>
+                  </div>
+                  <span class="font-mono font-bold text-slate-900">
+                    ${formatVND(pPrice * item.quantity)}
+                  </span>
+                </div>
+              `;
+                })
+                .join("")}
+            </div>
+
+            <div class="space-y-3 border-t border-slate-100 pt-3">
+              <button type="button" id="checkout-choose-voucher" class="w-full rounded-xl border border-blue-700 px-4 py-2 text-xs font-bold text-blue-800">
+                Chọn voucher
+              </button>
+              <div class="space-y-2">
+                <label for="coupon-code-input" class="block font-bold text-slate-800 text-xs">Hoặc nhập mã voucher:</label>
+                <div class="flex gap-2">
+                  <input type="text" id="coupon-code-input" placeholder="Nhập mã khuyến mãi..."
+                    value="${appliedVoucher ? esc(appliedVoucher.code) : ""}"
+                    class="min-w-0 flex-1 h-9 px-3 border border-slate-200 rounded-xl text-xs font-mono font-bold uppercase focus:border-[#DC2626] outline-hidden"
+                    ${appliedVoucher ? "disabled" : ""} />
+                  ${appliedVoucher
+                    ? '<button type="button" id="btn-remove-coupon" class="rounded-xl border border-red-200 px-3 text-xs font-bold text-red-600">Gỡ</button>'
+                    : '<button type="button" id="btn-apply-coupon" class="rounded-xl bg-slate-900 px-4 text-xs font-bold text-white">Áp dụng</button>'}
+                </div>
+                <a href="/customer/voucher-hunt.html" target="_blank" rel="noopener noreferrer" class="inline-flex text-xs font-bold text-blue-800 hover:underline">Săn thêm voucher</a>
+              </div>
+            </div>
+
+            <!-- Tổng tiền -->
+            <div class="pt-3 border-t border-slate-100 space-y-2 text-xs">
+              <div class="flex justify-between text-slate-600">
+                <span>Tạm tính hàng hóa:</span>
+                <span class="font-bold font-mono text-slate-900">${formatVND(subtotal)}</span>
+              </div>
+              <div class="flex justify-between text-slate-600">
+                <span>Phí vận chuyển & lắp đặt:</span>
+                <span class="font-bold text-emerald-600">0 ₫ (Miễn phí)</span>
+              </div>
+              ${
+                appliedVoucher
+                  ? `
+                <div class="flex justify-between text-emerald-600 font-bold">
+                  <span>Giảm giá Voucher (${esc(appliedVoucher.code)}):</span>
+                  <span class="font-mono">-${formatVND(appliedVoucher.discountAmount)}</span>
+                </div>
+              `
+                  : ""
+              }
+              <div class="pt-3 border-t border-slate-100 flex justify-between items-baseline">
+                <span class="text-xs sm:text-sm font-bold text-slate-900">Tổng thanh toán:</span>
+                <span class="text-xl sm:text-2xl font-black font-mono text-[#DC2626]">
+                  ${formatVND(finalTotal)}
+                </span>
+              </div>
+            </div>
+
+            <!-- Nút Xác nhận đặt hàng -->
+            <button
+              type="button"
+              id="btn-place-order"
+              class="w-full py-4 bg-[#DC2626] hover:bg-[#B91C1C] text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-btn-brand transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+              <span>XÁC NHẬN ĐẶT HÀNG NGAY</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bindCheckoutEvents();
+  window.lucide?.createIcons();
+}
+
+function installLeaveConfirmation() {
+  if (leaveWarningInstalled) return;
+  leaveWarningInstalled = true;
+
+  window.addEventListener("beforeunload", (event) => {
+    if (orderSubmitted || getCheckoutItems().length === 0) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+
+  document.addEventListener("click", async (event) => {
+    const link = event.target.closest("a[href]");
+    if (
+      !link
+      || link.target === "_blank"
+      || event.ctrlKey
+      || event.metaKey
+      || event.shiftKey
+      || event.altKey
+      || orderSubmitted
+    ) return;
+    const destination = new URL(link.href, window.location.href);
+    if (destination.href === window.location.href) return;
+
+    event.preventDefault();
+    const leave = await confirmDialog({
+      title: "Rời trang đặt hàng?",
+      message: "Đơn hàng chưa được đặt. Nếu rời đi, giỏ hàng vẫn được giữ và chưa có đơn nào được tạo.",
+      confirmText: "Rời đi",
+      cancelText: "Ở lại",
+      danger: true,
+    });
+    if (leave) {
+      orderSubmitted = true;
+      window.location.assign(destination.href);
+    }
+  });
+}
+
+function bindCheckoutEvents() {
+  const savedAddressSelect = document.getElementById("checkout-saved-address");
+  savedAddressSelect?.addEventListener("change", () => {
+    if (selectedAddressId === "new") {
+      manualAddressDraft = {
+        name: document.getElementById("checkout-name")?.value || "",
+        phone: document.getElementById("checkout-phone")?.value || "",
+        address: document.getElementById("checkout-address")?.value || "",
+      };
+    }
+    selectedAddressId = savedAddressSelect.value;
+    renderCheckout();
+  });
+
+  document.getElementById("checkout-save-address")?.addEventListener("change", (event) => {
+    saveAddressForLater = event.target.checked;
+  });
+
+  // Xóa lỗi khi gõ vào các ô input.
+  const nameInp = document.getElementById("checkout-name");
+  const phoneInp = document.getElementById("checkout-phone");
+  const addrInp = document.getElementById("checkout-address");
+
+  [nameInp, phoneInp, addrInp].forEach((inp) => {
+    inp?.addEventListener("input", () => {
+      clearFieldError(inp);
+      if (selectedAddressId === "new") {
+        manualAddressDraft = {
+          name: nameInp?.value || "",
+          phone: phoneInp?.value || "",
+          address: addrInp?.value || "",
+        };
+      }
+    });
+  });
+
+  document.getElementById("checkout-choose-voucher")?.addEventListener("click", () => {
+    openVoucherPicker({
+      subtotal: getSubtotal(getCheckoutItems()),
+      onChoose: async (code) => {
+        appliedVoucher = {
+          ...await applyVoucherCode(code, getSubtotal(getCheckoutItems())),
+          subtotal: getSubtotal(getCheckoutItems()),
+        };
+        sessionStorage.setItem(APPLIED_VOUCHER_KEY, JSON.stringify(appliedVoucher));
+        toast.success(`Đã áp dụng voucher ${appliedVoucher.code}.`);
+        renderCheckout();
+      },
+    });
+  });
+
+  // Apply a code to the customer wallet before calculating its discount.
+  const applyBtn = document.getElementById("btn-apply-coupon");
+  applyBtn?.addEventListener("click", async () => {
+    const code = document.getElementById("coupon-code-input")?.value?.trim().toUpperCase();
+    if (!code) {
+      toast.warning("Vui lòng nhập mã voucher.");
+      return;
+    }
+    applyBtn.disabled = true;
+    try {
+      await apiClient.claimMyVoucher(code);
+      const subtotal = getSubtotal(getCheckoutItems());
+      appliedVoucher = { ...await applyVoucherCode(code, subtotal), subtotal };
+      sessionStorage.setItem(APPLIED_VOUCHER_KEY, JSON.stringify(appliedVoucher));
+      toast.success(`Đã lưu và áp dụng voucher ${appliedVoucher.code}.`);
+      renderCheckout();
+    } catch (error) {
+      toast.error(error?.message || "Không thể áp dụng voucher.");
+      applyBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-remove-coupon")?.addEventListener("click", () => {
+    appliedVoucher = null;
+    sessionStorage.removeItem(APPLIED_VOUCHER_KEY);
+    toast.info("Đã gỡ voucher.");
+    renderCheckout();
+  });
+
+  // 6. Nút Xác nhận đặt hàng
+  const placeOrderBtn = document.getElementById("btn-place-order");
+  if (placeOrderBtn) {
+    placeOrderBtn.onclick = async () => {
+      clearFieldError(nameInp);
+      clearFieldError(phoneInp);
+      clearFieldError(addrInp);
+
+      const name = nameInp?.value?.trim();
+      const phone = phoneInp?.value?.trim();
+      const address = addrInp?.value?.trim();
+      const notes = document.getElementById("checkout-notes")?.value?.trim();
+
+      let hasError = false;
+      if (!name) {
+        showFieldError(nameInp, "Vui lòng nhập họ và tên người nhận hàng.");
+        hasError = true;
+      }
+      if (!phone) {
+        showFieldError(phoneInp, "Vui lòng nhập số điện thoại nhận hàng.");
+        hasError = true;
+      } else if (!/^\d{10}$/.test(phone)) {
+        showFieldError(
+          phoneInp,
+          "Số điện thoại phải gồm đúng 10 chữ số.",
+        );
+        hasError = true;
+      }
+      if (!address) {
+        showFieldError(addrInp, "Vui lòng nhập địa chỉ giao hàng và lắp đặt.");
+        hasError = true;
+      }
+
+      if (hasError) return;
+
+      const checkoutItems = getCheckoutItems();
+      const subtotal = getSubtotal(checkoutItems);
+      const discountAmount = appliedVoucher ? appliedVoucher.discountAmount : 0;
+      const finalTotalAmount = Math.max(0, subtotal - discountAmount);
+
+      placeOrderBtn.disabled = true;
+      placeOrderBtn.innerHTML = `
+        <div class="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+        <span>Đang khởi tạo đơn hàng...</span>
+      `;
+
+      try {
+        const orderPayload = {
+          receiverName: name,
+          receiverPhone: phone,
+          shipAddress: address,
+          paymentMethod,
+          saveAddressForLater: selectedAddressId === "new"
+            && Boolean(document.getElementById("checkout-save-address")?.checked),
+        };
+        if (selectedAddressId !== "new") {
+          orderPayload.savedAddressId = Number(selectedAddressId);
+        }
+        const selectedCartItemIds = checkoutItems.map((item) =>
+          Number(item.cartItemId),
+        );
+        if (
+          selectedCartItemIds.some((id) => !Number.isInteger(id) || id <= 0)
+        ) {
+          throw new Error(
+            "Không thể xác định sản phẩm đã chọn. Vui lòng tải lại giỏ hàng rồi thử lại.",
+          );
+        }
+        orderPayload.cartItemIds = selectedCartItemIds;
+        if (appliedVoucher?.code) {
+          orderPayload.couponCode = appliedVoucher.code;
+        }
+        if (notes) {
+          orderPayload.note = notes;
+        }
+
+        const rawOrderRes = await apiClient.createOrder(orderPayload);
+        const orderResponse = unwrapPayload(rawOrderRes);
+
+        if (!orderResponse || !orderResponse.orderId) {
+          throw new Error("Không nhận được mã đơn hàng từ Backend.");
+        }
+
+        const newOrder = {
+          ...orderResponse,
+          id: orderResponse.orderId,
+          orderId: orderResponse.orderId,
+          customerName: orderResponse.receiverName || name,
+          phone: orderResponse.receiverPhone || phone,
+          address: orderResponse.shipAddress || address,
+          paymentMethod: orderResponse.paymentMethod || paymentMethod,
+          couponCode: orderResponse.couponCode || appliedVoucher?.code || null,
+          discountAmount: Number(
+            orderResponse.discountAmount ?? discountAmount ?? 0,
+          ),
+          totalAmount: Number(orderResponse.totalAmount ?? finalTotalAmount),
+        };
+
+        try {
+          const orderedIds = new Set(selectedCartItemIds.map(String));
+          cartStore.saveItems(
+            cartStore
+              .getItems()
+              .filter((item) => !orderedIds.has(String(item.cartItemId))),
+          );
+        } catch (error) {
+          console.error("Không thể cập nhật giỏ hàng đã lưu sau khi đặt đơn:", error);
+          toast.warning("Đơn hàng đã được tạo; giỏ hàng sẽ được đồng bộ lại khi mở.");
+        }
+        sessionStorage.removeItem(CHECKOUT_SELECTION_KEY);
+        sessionStorage.removeItem(APPLIED_VOUCHER_KEY);
+        sessionStorage.setItem("last_created_order", JSON.stringify(newOrder));
+        orderSubmitted = true;
+        window.location.href = `/customer/order-success.html?orderId=${newOrder.orderId}`;
+      } catch (err) {
+        console.error("Lỗi tạo đơn hàng:", err);
+        toast.error(
+          err.message || "Có lỗi xảy ra khi tạo đơn hàng. Vui lòng thử lại!",
+        );
+        placeOrderBtn.disabled = false;
+        placeOrderBtn.innerHTML = "<span>XÁC NHẬN ĐẶT HÀNG NGAY</span>";
+      }
+    };
+  }
+}
+
+initCheckoutPage();
