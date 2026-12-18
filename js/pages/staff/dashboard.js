@@ -1,442 +1,171 @@
+/**
+ * Tổng quan Nhân viên (staff/index.html)
+ * Chỉ dùng menu UI-09: Tổng quan, Đơn hàng, Sản phẩm & Tồn kho, Tra cứu bảo hành, Tài khoản của tôi
+ */
+import { mountStaffLayout } from "../../components/staff/staffLayout.js";
 import { authStore } from "../../stores/authStore.js";
 import { apiClient } from "../../services/apiClient.js";
-import { requireStaff } from "../../guards/roleGuard.js";
+import { formatVND } from "../../utils/format.js";
+import { esc } from "../../utils/dom.js";
 
-const sidebar = document.getElementById("staff-sidebar");
-const topbar = document.getElementById("staff-topbar");
-const content = document.getElementById("dashboard-content");
+const STATUS_BADGE = {
+  PENDING: ["Chờ xác nhận", "bg-amber-50 text-amber-700 border border-amber-200"],
+  CONFIRMED: ["Đã xác nhận", "bg-blue-50 text-blue-700 border border-blue-200"],
+  SHIPPING: ["Đang giao & lắp", "bg-indigo-50 text-indigo-700 border border-indigo-200"],
+  COMPLETED: ["Hoàn tất", "bg-emerald-50 text-emerald-700 border border-emerald-200"],
+  CANCELLED: ["Đã hủy", "bg-red-50 text-red-700 border border-red-200"],
+};
 
-const menus = [
-  {
-    name: "Tổng quan",
-    icon: "layout-dashboard",
-    url: "/staff/index.html",
-  },
-  { name: "Bán hàng", icon: "shopping-cart", url: "/staff/sales.html" },
-  { name: "Đơn hàng", icon: "package", url: "/staff/orders.html" },
-  { name: "Sản phẩm", icon: "box", url: "/staff/products.html" },
-  { name: "Khách hàng", icon: "users", url: "/staff/customers.html" },
-  {
-    name: "Chấm công",
-    icon: "calendar-check",
-    url: "/staff/attendance.html",
-  },
-  {
-    name: "Lương & KPI",
-    icon: "chart-no-axes-combined",
-    url: "/staff/kpi.html",
-  },
-  { name: "Tài khoản", icon: "user-round", url: "/staff/profile.html" },
-];
+function renderDashboard({ pendingCount = 0, shippingCount = 0, completedCount = 0, orders = [] } = {}) {
+  const main = document.getElementById("staff-main");
+  if (!main) return;
 
-const formatMoney = (value) =>
-  new Intl.NumberFormat("vi-VN", {
-    style: "currency",
-    currency: "VND",
-  }).format(value || 0);
+  const user = authStore.getUser() || {};
+  const displayName = user.fullName || user.name || "Nhân viên";
 
-const escapeHTML = (value) =>
-  String(value ?? "").replace(
-    /[&<>"']/g,
-    (char) =>
-      ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      })[char],
-  );
+  main.innerHTML = `
+    <section class="bg-gradient-to-r from-red-700 to-red-500 rounded-2xl p-6 text-white">
+      <p class="text-xs font-semibold uppercase tracking-wider text-red-100">Cổng nhân viên</p>
+      <h2 class="text-2xl font-black mt-1">Xin chào, ${esc(displayName)}!</h2>
+      <p class="text-sm text-red-100 mt-1">Xử lý đơn hàng, quản lý sản phẩm & tồn kho và tra cứu bảo hành điện tử.</p>
+    </section>
 
-function refreshIcons() {
-  window.lucide?.createIcons();
-}
-
-// SIDEBAR NHÂN VIÊN
-function renderSidebar() {
-  sidebar.className = `
-    hidden md:flex fixed md:sticky top-0 left-0 z-40
-    w-64 h-screen bg-white border-r border-slate-200
-    flex-col shrink-0
-  `;
-
-  sidebar.innerHTML = `
-    <div class="p-6 border-b border-slate-100">
-      <div class="text-xl font-black text-red-600">
-        ĐIỆN MÁY PHA HẰNG
+    <section class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <p class="text-xs font-semibold text-slate-500">Đơn chờ xác nhận</p>
+        <p class="text-3xl font-black text-amber-600 mt-2">${pendingCount}</p>
       </div>
-      <p class="text-xs text-slate-500 mt-1">
-        CỔNG THÔNG TIN NHÂN VIÊN
-      </p>
-    </div>
-
-    <nav class="flex-1 overflow-y-auto p-3 space-y-1">
-      ${menus
-        .map(
-          (menu, index) => `
-        <a href="${menu.url}"
-           class="flex items-center gap-3 px-4 py-3 rounded-xl
-           text-sm font-semibold transition
-           ${
-             index === 0
-               ? "bg-red-50 text-red-600"
-               : "text-slate-600 hover:bg-slate-100"
-           }">
-          <i data-lucide="${menu.icon}" class="w-5 h-5"></i>
-          ${menu.name}
-        </a>
-      `,
-        )
-        .join("")}
-    </nav>
-
-    <div class="p-4 border-t border-slate-100">
-      <button id="logout-btn"
-        class="flex items-center gap-3 w-full px-4 py-3
-        text-red-600 hover:bg-red-50 rounded-xl font-semibold">
-        <i data-lucide="log-out" class="w-5 h-5"></i>
-        Đăng xuất
-      </button>
-    </div>
-  `;
-
-  document.getElementById("logout-btn").addEventListener("click", logout);
-}
-
-// TOPBAR
-function renderTopbar(staffMember = {}) {
-  topbar.className = `
-    sticky top-0 z-30 bg-white border-b border-slate-200
-    px-4 md:px-6 py-4 flex items-center justify-between gap-3
-  `;
-
-  topbar.innerHTML = `
-    <div class="flex items-center gap-3">
-      <button id="menu-toggle" class="md:hidden p-2 rounded-lg">
-        <i data-lucide="menu"></i>
-      </button>
-
-      <div>
-        <h1 class="text-lg font-bold">Tổng quan nhân viên</h1>
-        <p class="text-xs text-slate-500">
-          ${new Date().toLocaleDateString("vi-VN", {
-            weekday: "long",
-            day: "numeric",
-            month: "numeric",
-            year: "numeric",
-          })}
-        </p>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <p class="text-xs font-semibold text-slate-500">Đơn đang giao & lắp</p>
+        <p class="text-3xl font-black text-indigo-600 mt-2">${shippingCount}</p>
       </div>
-    </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+        <p class="text-xs font-semibold text-slate-500">Đơn đã hoàn tất</p>
+        <p class="text-3xl font-black text-emerald-600 mt-2">${completedCount}</p>
+      </div>
+    </section>
 
-    <div class="flex items-center gap-3">
-      <a href="/staff/profile.html"
-         class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-full bg-red-100
-                    text-red-600 flex items-center justify-center">
-          <i data-lucide="user-round" class="w-5 h-5"></i>
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <a href="/staff/orders.html" class="bg-white rounded-2xl border border-slate-200 p-5 hover:border-[#DC2626] transition shadow-xs flex items-center gap-4">
+        <div class="w-11 h-11 rounded-xl bg-red-50 text-[#DC2626] flex items-center justify-center shrink-0">
+          <i data-lucide="package" class="w-5 h-5"></i>
         </div>
-
-        <div class="hidden sm:block">
-          <p class="text-sm font-bold">
-            ${escapeHTML(staffMember.name || "Nhân viên")}
-          </p>
-          <p class="text-xs text-slate-500">
-            ${escapeHTML(staffMember.position || "Nhân viên bán hàng")}
-          </p>
+        <div>
+          <div class="font-bold text-slate-900 text-sm">Đơn hàng</div>
+          <div class="text-xs text-slate-500 mt-0.5">Xác nhận, gán seri & hoàn tất</div>
         </div>
       </a>
-    </div>
-  `;
 
-  document.getElementById("menu-toggle").addEventListener("click", () => {
-    sidebar.classList.toggle("hidden");
-    sidebar.classList.toggle("flex");
-  });
-}
-
-// THẺ THỐNG KÊ
-function statCard(title, value, icon, color) {
-  return `
-    <div class="bg-white rounded-2xl border border-slate-200
-                p-5 shadow-sm hover:shadow-md transition">
-      <div class="flex justify-between items-center">
-        <span class="text-sm font-semibold text-slate-500">
-          ${title}
-        </span>
-        <div class="p-3 rounded-xl ${color}">
-          <i data-lucide="${icon}" class="w-5 h-5"></i>
+      <a href="/staff/products.html" class="bg-white rounded-2xl border border-slate-200 p-5 hover:border-[#DC2626] transition shadow-xs flex items-center gap-4">
+        <div class="w-11 h-11 rounded-xl bg-red-50 text-[#DC2626] flex items-center justify-center shrink-0">
+          <i data-lucide="box" class="w-5 h-5"></i>
         </div>
-      </div>
-      <h3 class="text-2xl font-black mt-4">
-        ${escapeHTML(value)}
-      </h3>
-    </div>
-  `;
-}
+        <div>
+          <div class="font-bold text-slate-900 text-sm">Sản phẩm & Tồn kho</div>
+          <div class="text-xs text-slate-500 mt-0.5">Thêm/sửa SP, biến thể, ẩn hiện</div>
+        </div>
+      </a>
 
-// TRẠNG THÁI ĐƠN HÀNG
-function orderStatus(status) {
-  const statuses = {
-    completed: ["Hoàn thành", "bg-green-100 text-green-700"],
-    pending: ["Chờ xử lý", "bg-yellow-100 text-yellow-700"],
-    shipping: ["Đang giao", "bg-blue-100 text-blue-700"],
-    cancelled: ["Đã hủy", "bg-red-100 text-red-700"],
-  };
-
-  const [label, color] = statuses[status] || [
-    "Chưa xác định",
-    "bg-slate-100 text-slate-600",
-  ];
-
-  return `
-    <span class="px-3 py-1 rounded-full text-xs font-bold ${color}">
-      ${label}
-    </span>
-  `;
-}
-
-// DASHBOARD
-function renderDashboard(data = {}) {
-  const staffMember = data.employee || {};
-  const stats = data.stats || {};
-  const orders = Array.isArray(data.orders) ? data.orders : [];
-
-  const target = Number(stats.target || 0);
-  const revenue = Number(stats.revenue || 0);
-  const progress =
-    target > 0 ? Math.max(0, Math.round((revenue / target) * 100)) : 0;
-
-  content.innerHTML = `
-    <!-- Lời chào -->
-    <section class="bg-gradient-to-r from-red-700 to-red-500
-                    rounded-2xl p-6 md:p-8 text-white">
-      <p class="text-sm text-red-100">CHÀO MỪNG TRỞ LẠI</p>
-
-      <h2 class="text-2xl md:text-3xl font-black mt-2">
-        Xin chào, ${escapeHTML(staffMember.name || "nhân viên")}!
-      </h2>
-
-      <p class="mt-2 text-red-100 text-sm">
-        Chúc bạn một ngày làm việc hiệu quả cùng Điện Máy Pha Hằng.
-      </p>
-
-      <a href="/staff/sales.html"
-         class="inline-flex items-center gap-2 mt-5 bg-white
-                text-red-600 px-5 py-3 rounded-xl font-bold">
-        <i data-lucide="plus-circle" class="w-5 h-5"></i>
-        Tạo đơn hàng mới
+      <a href="/staff/warranties.html" class="bg-white rounded-2xl border border-slate-200 p-5 hover:border-[#DC2626] transition shadow-xs flex items-center gap-4">
+        <div class="w-11 h-11 rounded-xl bg-red-50 text-[#DC2626] flex items-center justify-center shrink-0">
+          <i data-lucide="shield-check" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <div class="font-bold text-slate-900 text-sm">Tra cứu bảo hành</div>
+          <div class="text-xs text-slate-500 mt-0.5">Theo số seri hoặc số điện thoại</div>
+        </div>
       </a>
     </section>
 
-    <!-- Thống kê cá nhân -->
-    <section class="grid grid-cols-1 sm:grid-cols-2
-                    xl:grid-cols-4 gap-4">
-      ${statCard(
-        "Doanh số cá nhân",
-        formatMoney(stats.revenue),
-        "wallet",
-        "bg-green-100 text-green-600",
-      )}
-
-      ${statCard(
-        "Đơn hàng hôm nay",
-        stats.ordersToday || 0,
-        "shopping-cart",
-        "bg-blue-100 text-blue-600",
-      )}
-
-      ${statCard(
-        "Hoa hồng cá nhân",
-        formatMoney(stats.commission),
-        "banknote",
-        "bg-amber-100 text-amber-600",
-      )}
-
-      ${statCard(
-        "Đơn chờ xử lý",
-        stats.pendingOrders || 0,
-        "clipboard-list",
-        "bg-red-100 text-red-600",
-      )}
-    </section>
-
-    <!-- KPI cá nhân -->
-    <section class="bg-white border border-slate-200
-                    rounded-2xl p-6 shadow-sm">
-      <div class="flex justify-between items-center">
-        <h3 class="font-bold text-lg">Tiến độ KPI tháng</h3>
-        <span class="text-red-600 font-black">${progress}%</span>
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+        <h3 class="font-bold text-slate-900">Đơn hàng gần đây</h3>
+        <a href="/staff/orders.html" class="text-xs font-bold text-[#DC2626] hover:underline">Xem tất cả</a>
       </div>
-
-      <div class="h-3 bg-slate-100 rounded-full mt-5 overflow-hidden">
-        <div class="h-full bg-red-600 rounded-full"
-             style="width:${Math.min(progress, 100)}%">
-        </div>
-      </div>
-
-      <div class="flex flex-wrap justify-between gap-2
-                  mt-3 text-sm text-slate-500">
-        <span>Đạt được: ${formatMoney(revenue)}</span>
-        <span>Mục tiêu: ${formatMoney(target)}</span>
-      </div>
-    </section>
-
-    <!-- Chức năng nhanh -->
-    <section>
-      <h3 class="text-lg font-bold mb-4">Chức năng nhanh</h3>
-
-      <div class="grid grid-cols-2 sm:grid-cols-3
-                  xl:grid-cols-6 gap-4">
-        ${menus
-          .slice(1, 7)
-          .map(
-            (menu) => `
-          <a href="${menu.url}"
-             class="bg-white rounded-2xl border border-slate-200
-                    p-5 flex flex-col items-center gap-3
-                    hover:border-red-500 hover:text-red-600
-                    hover:shadow-md transition">
-            <div class="p-3 rounded-xl bg-red-50 text-red-600">
-              <i data-lucide="${menu.icon}" class="w-6 h-6"></i>
-            </div>
-            <span class="text-sm font-bold">${menu.name}</span>
-          </a>
-        `,
-          )
-          .join("")}
-      </div>
-    </section>
-
-    <!-- Đơn hàng gần đây -->
-    <section class="bg-white rounded-2xl border
-                    border-slate-200 shadow-sm overflow-hidden">
-      <div class="p-5 flex justify-between items-center">
-        <h3 class="text-lg font-bold">Đơn hàng của tôi</h3>
-
-        <a href="/staff/orders.html"
-           class="text-sm font-bold text-red-600">
-          Xem tất cả
-        </a>
-      </div>
-
       <div class="overflow-x-auto">
-        <table class="w-full text-sm text-left whitespace-nowrap">
-          <thead class="bg-slate-50 text-slate-500">
+        <table class="w-full text-sm text-left min-w-[640px]">
+          <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
             <tr>
-              <th class="p-4">Mã đơn</th>
-              <th class="p-4">Khách hàng</th>
-              <th class="p-4">Tổng tiền</th>
-              <th class="p-4">Trạng thái</th>
+              <th class="px-4 py-3">Mã đơn</th>
+              <th class="px-4 py-3">Khách hàng</th>
+              <th class="px-4 py-3">Tổng tiền</th>
+              <th class="px-4 py-3">Trạng thái</th>
             </tr>
           </thead>
-
-          <tbody>
+          <tbody class="divide-y divide-slate-100">
             ${
               orders.length
                 ? orders
-                    .map(
-                      (order) => `
-              <tr class="border-t border-slate-100 hover:bg-slate-50">
-                <td class="p-4 font-bold">
-                  ${escapeHTML(order.code)}
-                </td>
-                <td class="p-4">
-                  ${escapeHTML(order.customer)}
-                </td>
-                <td class="p-4 font-bold text-red-600">
-                  ${formatMoney(order.total)}
-                </td>
-                <td class="p-4">
-                  ${orderStatus(order.status)}
-                </td>
-              </tr>
-            `,
-                    )
+                    .map((o) => {
+                      const code = o.orderCode || `DH${o.orderId ?? o.id}`;
+                      const status = String(o.status || "PENDING").toUpperCase();
+                      const [label, cls] = STATUS_BADGE[status] || STATUS_BADGE.PENDING;
+                      return `
+                        <tr class="hover:bg-slate-50/80">
+                          <td class="px-4 py-3 font-mono font-bold text-slate-900">${esc(code)}</td>
+                          <td class="px-4 py-3 text-slate-700">${esc(o.receiverName || o.customerName || "Khách hàng")}</td>
+                          <td class="px-4 py-3 font-bold text-[#DC2626]">${formatVND(o.totalAmount ?? o.finalAmount ?? 0)}</td>
+                          <td class="px-4 py-3"><span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold ${cls}">${label}</span></td>
+                        </tr>
+                      `;
+                    })
                     .join("")
-                : `
-              <tr>
-                <td colspan="4" class="p-12 text-center text-slate-400">
-                  <i data-lucide="inbox"
-                     class="w-10 h-10 mx-auto mb-3"></i>
-                  Chưa có đơn hàng
-                </td>
-              </tr>
-            `
+                : `<tr><td colspan="4" class="px-4 py-10 text-center text-slate-400 text-sm">Chưa có đơn hàng nào.</td></tr>`
             }
           </tbody>
         </table>
       </div>
     </section>
-
-    <footer class="text-center text-xs text-slate-400 py-4">
-      © ${new Date().getFullYear()} Điện Máy Pha Hằng
-      · Hệ thống quản lý nhân viên
-    </footer>
   `;
 
-  refreshIcons();
+  window.lucide?.createIcons();
 }
 
-// ĐĂNG XUẤT
-async function logout() {
-  if (!confirm("Bạn có muốn đăng xuất không?")) return;
-  authStore.logout();
-  window.location.replace("/login.html");
-}
-
-// TẢI DỮ LIỆU TỪ BACKEND
 async function initDashboard() {
-  if (!requireStaff()) return;
+  if (!mountStaffLayout("dashboard", "Tổng quan nhân viên")) return;
 
-  renderSidebar();
-  renderTopbar();
-  refreshIcons();
+  const main = document.getElementById("staff-main");
+  if (main) {
+    main.innerHTML = `<div class="py-16 text-center text-sm text-slate-400">Đang tải dữ liệu...</div>`;
+  }
 
   try {
-    const response = await apiClient.get("/employee/dashboard");
-    const data = response?.data || response;
+    const res = await apiClient.getOrders({ current: 1, pageSize: 20 });
+    const payload = res?.data ?? res;
+    const list = Array.isArray(payload)
+      ? payload
+      : Array.isArray(payload?.content)
+        ? payload.content
+        : Array.isArray(payload?.result)
+          ? payload.result
+          : [];
 
-    renderTopbar(data.employee);
-    renderDashboard(data);
-  } catch (error) {
-    if (error?.status === 401) {
+    const pendingCount = list.filter((o) => String(o.status || "").toUpperCase() === "PENDING").length;
+    const shippingCount = list.filter((o) => String(o.status || "").toUpperCase() === "SHIPPING").length;
+    const completedCount = list.filter((o) => String(o.status || "").toUpperCase() === "COMPLETED").length;
+
+    renderDashboard({
+      pendingCount,
+      shippingCount,
+      completedCount,
+      orders: list.slice(0, 8),
+    });
+  } catch (err) {
+    if (err?.status === 401) {
       authStore.logout();
       window.location.replace("/login.html");
       return;
     }
-
-    if (error?.status === 403) {
-      error.message = "Bạn không có quyền truy cập.";
+    if (main) {
+      const msg = err?.status === 403 ? "Không có quyền truy cập" : err?.message || "Không thể tải dữ liệu.";
+      main.innerHTML = `
+        <div class="bg-white rounded-2xl border border-red-200 p-8 text-center">
+          <p class="text-sm font-bold text-red-600">${esc(msg)}</p>
+          <button type="button" id="staff-dash-retry" class="mt-4 px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-bold cursor-pointer">Thử lại</button>
+        </div>
+      `;
+      document.getElementById("staff-dash-retry")?.addEventListener("click", initDashboard);
     }
-
-    content.innerHTML = `
-      <div class="bg-white rounded-2xl border border-red-200
-                  p-8 text-center">
-        <i data-lucide="alert-circle"
-           class="w-10 h-10 text-red-600 mx-auto mb-3"></i>
-
-        <h3 class="font-bold text-red-600">
-          Không thể tải Dashboard
-        </h3>
-
-        <p class="text-sm text-slate-500 mt-2">
-          ${escapeHTML(error.message)}
-        </p>
-
-        <button id="retry-btn"
-                class="mt-4 px-5 py-3 rounded-xl
-                       bg-red-600 text-white font-bold">
-          Thử lại
-        </button>
-      </div>
-    `;
-
-    document
-      .getElementById("retry-btn")
-      .addEventListener("click", initDashboard);
-
-    refreshIcons();
   }
 }
 

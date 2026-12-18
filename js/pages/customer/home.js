@@ -1,7 +1,7 @@
 import { renderHeader } from "../../components/shared/header.js?v=11";
 import { renderFooter } from "../../components/shared/footer.js?v=11";
 import { showToast } from "../../components/shared/toast.js?v=11";
-import { apiClient, API_BASE_URL } from "../../services/apiClient.js?v=11";
+import { apiClient, API_BASE_URL, tokenManager } from "../../services/apiClient.js?v=11";
 import { cartStore } from "../../stores/cartStore.js?v=11";
 
 renderHeader();
@@ -41,12 +41,12 @@ let state = {
       .replace(/-/g, "_") || "ALL",
   brand: "ALL",
   priceRange: "ALL",
-  sort: "BEST_SELLER",
-  tab: "ALL",
+  spec: "ALL",
+  color: "ALL",
+  sort: "NEWEST",
   keyword: new URLSearchParams(window.location.search).get("q") || "",
 };
 
-let sentinelObserver = null;
 let isFetching = false;
 
 function formatVND(amount) {
@@ -154,6 +154,8 @@ function mapProductFromApi(p) {
     stock: Number(p.stock ?? p.quantity ?? availableVariant?.stockQty ?? 0),
     warrantyMonths: Number(p.warrantyMonths ?? 12),
     specs: p.shortDescription || p.specifications || p.description || "",
+    variantSpecs: Array.from(new Set(variants.map((v) => String(v.spec || v.storage || "").trim()).filter(Boolean))),
+    variantColors: Array.from(new Set(variants.map((v) => String(v.color || "").trim()).filter(Boolean))),
     imageUrl: normalizeImageUrl(img),
   };
 }
@@ -238,23 +240,61 @@ async function fetchProductsFromBackend(forceRefresh = false) {
 
 function populateBrandOptions() {
   const brandSelect = document.getElementById("ph-brand-select");
-  if (!brandSelect) return;
+  if (brandSelect) {
+    const uniqueBrands = Array.from(
+      new Set(
+        state.products.map((p) => p.brand).filter((b) => b && b.length > 0),
+      ),
+    ).sort((a, b) => a.localeCompare(b, "vi"));
 
-  const uniqueBrands = Array.from(
-    new Set(
-      state.products.map((p) => p.brand).filter((b) => b && b.length > 0),
-    ),
-  ).sort((a, b) => a.localeCompare(b, "vi"));
+    brandSelect.innerHTML = `
+      <option value="ALL">Thương hiệu: Tất cả</option>
+      ${uniqueBrands
+        .map(
+          (b) =>
+            `<option value="${b}" ${state.brand === b ? "selected" : ""}>${b}</option>`,
+        )
+        .join("")}
+    `;
+  }
 
-  brandSelect.innerHTML = `
-    <option value="ALL">Thương hiệu: Tất cả</option>
-    ${uniqueBrands
-      .map(
-        (b) =>
-          `<option value="${b}" ${state.brand === b ? "selected" : ""}>${b}</option>`,
-      )
-      .join("")}
-  `;
+  const specSelect = document.getElementById("ph-spec-select");
+  if (specSelect) {
+    const uniqueSpecs = Array.from(
+      new Set(
+        state.products.flatMap((p) => (Array.isArray(p.variantSpecs) ? p.variantSpecs : [])).filter(Boolean),
+      ),
+    ).sort((a, b) => a.localeCompare(b, "vi"));
+
+    specSelect.innerHTML = `
+      <option value="ALL">Công suất / Thông số: Tất cả</option>
+      ${uniqueSpecs
+        .map(
+          (s) =>
+            `<option value="${s}" ${state.spec === s ? "selected" : ""}>${s}</option>`,
+        )
+        .join("")}
+    `;
+  }
+
+  const colorSelect = document.getElementById("ph-color-select");
+  if (colorSelect) {
+    const uniqueColors = Array.from(
+      new Set(
+        state.products.flatMap((p) => (Array.isArray(p.variantColors) ? p.variantColors : [])).filter(Boolean),
+      ),
+    ).sort((a, b) => a.localeCompare(b, "vi"));
+
+    colorSelect.innerHTML = `
+      <option value="ALL">Màu sắc: Tất cả</option>
+      ${uniqueColors
+        .map(
+          (c) =>
+            `<option value="${c}" ${state.color === c ? "selected" : ""}>${c}</option>`,
+        )
+        .join("")}
+    `;
+  }
 }
 
 function applyFiltersAndRender(resetBatch = true) {
@@ -277,13 +317,18 @@ function applyFiltersAndRender(resetBatch = true) {
       p.name.toLowerCase().includes(kw) ||
       p.brand.toLowerCase().includes(kw) ||
       p.specs.toLowerCase().includes(kw);
-    const matchTab = state.tab !== "BEST_SELLER" || p.soldCount > 0;
-    return matchCat && matchBrand && matchPrice && matchKw && matchTab;
+    const matchSpec =
+      state.spec === "ALL" ||
+      (Array.isArray(p.variantSpecs) && p.variantSpecs.includes(state.spec)) ||
+      (p.specs && p.specs.toLowerCase().includes(state.spec.toLowerCase()));
+    const matchColor =
+      state.color === "ALL" ||
+      (Array.isArray(p.variantColors) &&
+        p.variantColors.some((c) => c.toLowerCase() === state.color.toLowerCase()));
+    return matchCat && matchBrand && matchPrice && matchKw && matchSpec && matchColor;
   });
 
-  if (state.sort === "BEST_SELLER" || state.tab === "BEST_SELLER") {
-    list.sort((a, b) => b.soldCount - a.soldCount);
-  } else if (state.sort === "PRICE_ASC") {
+  if (state.sort === "PRICE_ASC") {
     list.sort((a, b) => a.price - b.price);
   } else if (state.sort === "PRICE_DESC") {
     list.sort((a, b) => b.price - a.price);
@@ -307,8 +352,7 @@ function updateActiveFilterUI() {
   document.querySelectorAll("[data-sort-tab]").forEach((btn) => {
     const val = btn.getAttribute("data-sort-tab");
     const active =
-      (val === "BEST_SELLER" && state.tab === "BEST_SELLER") ||
-      (val === "ALL" && state.tab === "ALL" && state.sort === "NEWEST") ||
+      (val === "ALL" && state.sort === "NEWEST") ||
       (val === "PRICE_ASC" && state.sort === "PRICE_ASC") ||
       (val === "PRICE_DESC" && state.sort === "PRICE_DESC");
 
@@ -357,13 +401,7 @@ function renderProductCardHtml(p) {
               </span>`
             : ""
         }
-        ${
-          p.soldCount >= 20
-            ? `<span style="position:absolute;top:10px;left:10px;z-index:2;padding:3px 9px;border-radius:999px;background:#dc2626;color:#ffffff;font-size:10.5px;font-weight:700;">
-                Bán chạy
-              </span>`
-            : ""
-        }
+
         ${
           p.imageUrl
             ? `<img
@@ -485,7 +523,6 @@ function renderProductsBatch() {
       document
         .getElementById("ph-load-more-btn")
         ?.addEventListener("click", loadMoreItems);
-      setupLazyScrollObserver();
     } else {
       loadMoreWrap.innerHTML = "";
     }
@@ -522,14 +559,19 @@ function resetFilters() {
   state.category = "ALL";
   state.brand = "ALL";
   state.priceRange = "ALL";
-  state.sort = "BEST_SELLER";
-  state.tab = "ALL";
+  state.spec = "ALL";
+  state.color = "ALL";
+  state.sort = "NEWEST";
   state.keyword = "";
   const priceEl = document.getElementById("ph-price-select");
   const brandEl = document.getElementById("ph-brand-select");
+  const specEl = document.getElementById("ph-spec-select");
+  const colorEl = document.getElementById("ph-color-select");
   const searchEl = document.getElementById("header-search-input");
   if (priceEl) priceEl.value = "ALL";
   if (brandEl) brandEl.value = "ALL";
+  if (specEl) specEl.value = "ALL";
+  if (colorEl) colorEl.value = "ALL";
   if (searchEl) searchEl.value = "";
   applyFiltersAndRender(true);
 }
@@ -642,9 +684,6 @@ function renderHomeLayout() {
             <button type="button" data-sort-tab="ALL" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
               Mới nhất
             </button>
-            <button type="button" data-sort-tab="BEST_SELLER" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
-              Bán chạy
-            </button>
             <button type="button" data-sort-tab="PRICE_ASC" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
               Giá thấp → cao
             </button>
@@ -660,6 +699,14 @@ function renderHomeLayout() {
 
             <select id="ph-brand-select" class="ph-select" aria-label="Thương hiệu">
               <option value="ALL">Thương hiệu: Tất cả</option>
+            </select>
+
+            <select id="ph-spec-select" class="ph-select" aria-label="Công suất hoặc thông số">
+              <option value="ALL">Công suất / Thông số: Tất cả</option>
+            </select>
+
+            <select id="ph-color-select" class="ph-select" aria-label="Màu sắc">
+              <option value="ALL">Màu sắc: Tất cả</option>
             </select>
 
             <button type="button" id="ph-reset-btn" style="height:35px;padding:0 12px;border-radius:9px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:12.5px;font-weight:700;cursor:pointer;">
@@ -690,16 +737,7 @@ function bindEvents() {
   document.querySelectorAll("[data-sort-tab]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const val = btn.getAttribute("data-sort-tab") || "ALL";
-      if (val === "BEST_SELLER") {
-        state.tab = "BEST_SELLER";
-        state.sort = "BEST_SELLER";
-      } else if (val === "ALL") {
-        state.tab = "ALL";
-        state.sort = "NEWEST";
-      } else {
-        state.tab = "ALL";
-        state.sort = val;
-      }
+      state.sort = val === "ALL" ? "NEWEST" : val;
       applyFiltersAndRender(true);
     });
   });
@@ -715,6 +753,20 @@ function bindEvents() {
     .getElementById("ph-brand-select")
     ?.addEventListener("change", (e) => {
       state.brand = e.target.value;
+      applyFiltersAndRender(true);
+    });
+
+  document
+    .getElementById("ph-spec-select")
+    ?.addEventListener("change", (e) => {
+      state.spec = e.target.value;
+      applyFiltersAndRender(true);
+    });
+
+  document
+    .getElementById("ph-color-select")
+    ?.addEventListener("change", (e) => {
+      state.color = e.target.value;
       applyFiltersAndRender(true);
     });
 
@@ -736,6 +788,10 @@ function bindEvents() {
     ?.addEventListener("click", async (e) => {
       const btn = e.target.closest("[data-add-cart]");
       if (!btn) return;
+      if (!tokenManager.get("client")) {
+        showToast("Vui lòng đăng nhập tài khoản để thêm sản phẩm vào giỏ hàng.", "warning");
+        return;
+      }
       const id = btn.getAttribute("data-add-cart");
       const product = state.products.find(
         (item) => String(item.id) === String(id),
@@ -757,9 +813,7 @@ function bindEvents() {
       showToast(`Đã thêm "${product.name}" vào giỏ hàng`, "success");
     });
 
-  window.addEventListener("pagehide", () => {
-    if (sentinelObserver) sentinelObserver.disconnect();
-  });
+
 }
 
 renderHomeLayout();

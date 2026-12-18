@@ -7,13 +7,10 @@ import { toast } from '../../components/shared/toast.js';
 
 const menu = [
   ['Tổng quan', '/staff/index.html', 'dashboard', 'layout-dashboard'],
-  ['Bán hàng', '/staff/sales.html', 'sales', 'shopping-cart'],
   ['Đơn hàng', '/staff/orders.html', 'orders', 'package'],
-  ['Sản phẩm', '/staff/products.html', 'products', 'box'],
-  ['Khách hàng', '/staff/customers.html', 'customers', 'users'],
-  ['Chấm công', '/staff/attendance.html', 'attendance', 'calendar-check'],
-  ['Lương & KPI', '/staff/kpi.html', 'kpi', 'chart-no-axes-combined'],
-  ['Tài khoản', '/staff/profile.html', 'profile', 'user-round'],
+  ['Sản phẩm & Tồn kho', '/staff/products.html', 'products', 'box'],
+  ['Tra cứu bảo hành', '/staff/warranties.html', 'warranties', 'shield-check'],
+  ['Tài khoản của tôi', '/staff/profile.html', 'profile', 'user-round'],
 ];
 
 function unwrapResponse(res) {

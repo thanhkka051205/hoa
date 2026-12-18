@@ -11,6 +11,10 @@ import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
 
 let orders = [];
+let currentPage = 1;
+const pageSize = 12;
+let totalOrders = 0;
+let totalPages = 1;
 
 export async function initAdminOrdersPage() {
   const allowed = mountAdminLayout("orders");
@@ -22,8 +26,8 @@ export async function initAdminOrdersPage() {
 async function loadOrders() {
   try {
     const response = await apiClient.getOrders({
-      current: 1,
-      pageSize: 25,
+      current: currentPage,
+      pageSize,
     });
 
     // Backend Spring Boot trả về Page<OrderResponseDTO>
@@ -34,6 +38,9 @@ async function loadOrders() {
         : Array.isArray(response?.result)
           ? response.result
           : [];
+    const meta = response?.meta || response;
+    totalOrders = Number(meta?.totalElements ?? meta?.total ?? orderList.length);
+    totalPages = Math.max(1, Number(meta?.totalPages ?? meta?.pages ?? Math.ceil(totalOrders / pageSize)));
 
     // Ánh xạ DTO Backend sang cấu trúc Frontend đang sử dụng
     orders = orderList.map((o) => ({
@@ -102,7 +109,7 @@ function renderOrdersTable() {
       <div>
         <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
           <i data-lucide="shopping-bag" class="w-6 h-6 text-[#DC2626]"></i>
-          <span>Quản Lý Đơn Hàng & Xuất Kho (${orders.length})</span>
+          <span>Quản Lý Đơn Hàng & Xuất Kho (${totalOrders || orders.length})</span>
         </h1>
         <p class="text-xs text-slate-500 mt-1">
           Xử lý đơn đặt hàng, bàn giao kỹ thuật viên và gán số seri kích hoạt bảo hành điện tử
@@ -110,10 +117,10 @@ function renderOrdersTable() {
       </div>
     </div>
 
-    <!-- Hộp hướng dẫn quy trình màu vàng-->
-    <div class="bg-amber-50/80 border border-amber-200 rounded-2xl p-4 sm:p-5 text-xs text-amber-900 space-y-1.5 shadow-xs">
-      <div class="flex items-center gap-2 font-bold text-amber-950">
-        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-700"></i>
+    <!-- Hộp cảnh báo quy trình màu đỏ -->
+    <div class="bg-red-50 border border-red-300 rounded-2xl p-4 sm:p-5 text-xs text-red-900 space-y-1.5 shadow-xs">
+      <div class="flex items-center gap-2 font-bold text-red-950">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-[#DC2626]"></i>
         <span>Quy Trình Xử Lý Đơn Hàng Showroom Pha Hằng:</span>
       </div>
       <p class="leading-relaxed">
@@ -195,7 +202,7 @@ function renderOrdersTable() {
 
                           ${
                             unassignedItems.length > 0
-                              ? o.status === "CONFIRMED"
+                              ? o.status !== "CANCELLED"
                                 ? `
                                   <button
                                     type="button"
@@ -205,7 +212,7 @@ function renderOrdersTable() {
                                     + Gán ${unassignedItems.length} Seri
                                   </button>
                                 `
-                                : `<span class="text-amber-600 text-[11px]">
+                                : `<span class="text-red-600 text-[11px]">
                                     Còn ${unassignedItems.length} seri chưa gán
                                   </span>`
                               : `<span class="text-emerald-600 text-[11px]">
@@ -244,6 +251,34 @@ function renderOrdersTable() {
           </tbody>
         </table>
       </div>
+
+      <!-- Phân trang -->
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-4 border-t border-slate-200">
+        <p class="text-xs text-slate-500">
+          Tổng cộng <strong>${totalOrders || orders.length}</strong> đơn hàng
+          · Trang ${currentPage}/${totalPages}
+        </p>
+
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-orders-prev"
+            ${currentPage <= 1 ? "disabled" : ""}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage <= 1 ? "opacity-40 cursor-not-allowed" : "hover:bg-slate-100 cursor-pointer"}"
+          >
+            ← Trang trước
+          </button>
+          <span class="px-3 py-2 text-xs font-bold text-slate-700">${currentPage} / ${totalPages}</span>
+          <button
+            type="button"
+            id="btn-orders-next"
+            ${currentPage >= totalPages ? "disabled" : ""}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage >= totalPages ? "opacity-40 cursor-not-allowed" : "hover:bg-slate-100 cursor-pointer"}"
+          >
+            Trang sau →
+          </button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -252,6 +287,19 @@ function renderOrdersTable() {
 }
 
 function bindOrderTableEvents() {
+  document.getElementById("btn-orders-prev")?.addEventListener("click", async () => {
+    if (currentPage > 1) {
+      currentPage--;
+      await loadOrders();
+    }
+  });
+  document.getElementById("btn-orders-next")?.addEventListener("click", async () => {
+    if (currentPage < totalPages) {
+      currentPage++;
+      await loadOrders();
+    }
+  });
+
   // 1. Đổi trạng thái đơn hàng
   document.querySelectorAll(".order-status-select").forEach((sel) => {
     sel.onchange = async () => {

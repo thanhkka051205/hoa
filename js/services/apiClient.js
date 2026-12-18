@@ -17,10 +17,15 @@ export function getApiBaseUrl() {
 
 export async function apiRequest(endpoint, options = {}) {
   const path = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const token = localStorage.getItem('token') || localStorage.getItem('accessToken');
+  const token =
+    tokenManager.get('client') ||
+    tokenManager.get('admin') ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('accessToken');
 
   const headers = {
     'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...(options.headers || {}),
   };

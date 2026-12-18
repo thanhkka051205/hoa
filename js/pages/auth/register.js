@@ -38,7 +38,7 @@ function renderRegisterPage() {
         <form id="ph-register-form" novalidate>
           <div style="margin-bottom:14px;">
             <label for="reg-fullName" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Họ và tên
+              Họ và tên <span style="color:#dc2626;">*</span>
             </label>
             <input
               type="text"
@@ -52,13 +52,13 @@ function renderRegisterPage() {
 
           <div style="margin-bottom:14px;">
             <label for="reg-email" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Email
+              Email <span style="color:#dc2626;">*</span>
             </label>
             <input
               type="email"
               id="reg-email"
               name="email"
-              placeholder="email@example.com"
+              placeholder="Nhập email"
               style="width:100%;height:42px;padding:0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
             />
             <div id="err-reg-email" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
@@ -66,7 +66,7 @@ function renderRegisterPage() {
 
           <div style="margin-bottom:14px;">
             <label for="reg-phone" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Số điện thoại
+              Số điện thoại <span style="color:#dc2626;">*</span>
             </label>
             <input
               type="tel"
@@ -80,14 +80,14 @@ function renderRegisterPage() {
 
           <div style="margin-bottom:14px;">
             <label for="reg-password" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Mật khẩu
+              Mật khẩu <span style="color:#dc2626;">*</span>
             </label>
             <div style="position:relative;">
               <input
                 type="password"
                 id="reg-password"
                 name="password"
-                placeholder="Tối thiểu 6 ký tự"
+                placeholder="Tối thiểu 8 ký tự (hoa, thường, số, ký tự đặc biệt)"
                 style="width:100%;height:42px;padding:0 42px 0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
               />
               <button
@@ -104,7 +104,7 @@ function renderRegisterPage() {
 
           <div style="margin-bottom:18px;">
             <label for="reg-confirmPassword" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Xác nhận mật khẩu
+              Xác nhận mật khẩu <span style="color:#dc2626;">*</span>
             </label>
             <div style="position:relative;">
               <input
@@ -186,6 +186,30 @@ function bindRegisterEvents() {
     },
   );
 
+  const phoneInput = document.getElementById("reg-phone");
+  const validatePhoneLive = () => {
+    const val = (phoneInput?.value || "").trim();
+    if (!val) return;
+    if (!/^(0[35789][0-9]{8}|\+84[35789][0-9]{8})$/.test(val)) {
+      setRegError(
+        "phone",
+        "Số điện thoại phải gồm đúng 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09 (không chứa khoảng trắng, dấu gạch ngang)",
+      );
+    }
+  };
+  phoneInput?.addEventListener("blur", validatePhoneLive);
+  phoneInput?.addEventListener("input", () => {
+    const val = (phoneInput.value || "").trim();
+    if (val.length > 10 && !val.startsWith("+84")) {
+      setRegError("phone", "Số điện thoại chỉ được phép gồm 10 chữ số");
+    } else if (val.length === 10 && !/^0[35789][0-9]{8}$/.test(val)) {
+      setRegError(
+        "phone",
+        "Số điện thoại không hợp lệ (bắt đầu bằng 03, 05, 07, 08 hoặc 09)",
+      );
+    }
+  });
+
   document.querySelectorAll("[data-toggle-pwd]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const targetId = btn.getAttribute("data-toggle-pwd");
@@ -217,26 +241,34 @@ function bindRegisterEvents() {
     if (!fullName) {
       setRegError("fullName", "Vui lòng nhập họ và tên");
       hasError = true;
+    } else if (!/^[\p{L}\s]+$/u.test(fullName)) {
+      setRegError("fullName", "Họ và tên không được chứa số hoặc ký tự đặc biệt");
+      hasError = true;
     }
     if (!email) {
       setRegError("email", "Vui lòng nhập email");
       hasError = true;
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
       setRegError("email", "Email không đúng định dạng");
       hasError = true;
     }
+    const phoneRegex = /^(0[35789][0-9]{8}|\+84[35789][0-9]{8})$/;
     if (!phone) {
       setRegError("phone", "Vui lòng nhập số điện thoại");
       hasError = true;
-    } else if (!/^(0|\+84)[0-9]{9,10}$/.test(phone.replace(/\s+/g, ""))) {
-      setRegError("phone", "Số điện thoại không hợp lệ");
+    } else if (!phoneRegex.test(phone)) {
+      setRegError(
+        "phone",
+        "Số điện thoại phải gồm đúng 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09 (không chứa khoảng trắng, dấu gạch ngang)",
+      );
       hasError = true;
     }
+    const pwdRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
     if (!password) {
       setRegError("password", "Vui lòng nhập mật khẩu");
       hasError = true;
-    } else if (password.length < 6) {
-      setRegError("password", "Mật khẩu tối thiểu 6 ký tự");
+    } else if (!pwdRegex.test(password)) {
+      setRegError("password", "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt");
       hasError = true;
     }
     if (confirmPassword !== password) {

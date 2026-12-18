@@ -5,16 +5,21 @@
 
 import { mountAdminLayout } from '../../components/admin/adminLayout.js';
 import { mockService } from '../../services/mockService.js';
+import { apiClient } from '../../services/apiClient.js';
+import { toProduct } from '../../services/adapters.js';
 import { formatVND } from '../../utils/format.js';
 import { esc } from '../../utils/dom.js';
 import { openModal, confirmDialog } from '../../components/shared/modal.js';
 import { toast } from '../../components/shared/toast.js';
 
+let allProducts = [];
 let products = [];
 let currentPage = 1;
 let pageSize = 12;
 let totalProducts = 0;
 let totalPages = 1;
+let searchKeyword = '';
+let selectedCategoryId = '';
 
 const categoryNameMap = {
   1: 'Ti vi',
@@ -31,18 +36,37 @@ export async function initAdminProductsPage() {
   await loadProducts();
 }
 
-async function loadProducts() {
-  const res = await mockService.getProducts({
-    page: currentPage,
-    limit: pageSize,
-    includeHidden: true
+function applyProductFilterAndPage() {
+  const kw = searchKeyword.trim().toLowerCase();
+  const filtered = allProducts.filter((p) => {
+    const matchCat =
+      !selectedCategoryId || String(p.categoryId) === String(selectedCategoryId);
+    const matchKw =
+      !kw ||
+      String(p.name || '').toLowerCase().includes(kw) ||
+      String(p.brand || '').toLowerCase().includes(kw);
+    return matchCat && matchKw;
   });
 
-  products = res.items || [];
-  totalProducts = res.total || 0;
-  totalPages = res.totalPages || 1;
+  totalProducts = filtered.length;
+  totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  products = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   renderProductsTable();
+}
+
+async function loadProducts(forceRefresh = true) {
+  if (forceRefresh || allProducts.length === 0) {
+    const res = await apiClient.getAdminProducts();
+    const body = res?.data || res;
+    const rawList = Array.isArray(body)
+      ? body
+      : [body?.result, body?.content, body?.items].find(Array.isArray) || [];
+    allProducts = rawList.map((dto) => toProduct(dto)).filter(Boolean);
+  }
+
+  applyProductFilterAndPage();
 }
 
 function renderProductsTable() {
@@ -70,6 +94,48 @@ function renderProductsTable() {
       >
         <i data-lucide="plus" class="w-4 h-4"></i>
         <span>Thêm Thiết Bị Mới</span>
+      </button>
+    </div>
+
+    <!-- Thanh tìm kiếm & lọc danh mục -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+      <div class="relative flex-1">
+        <input
+          type="text"
+          id="admin-product-search"
+          value="${esc(searchKeyword)}"
+          placeholder="Tìm theo tên thiết bị hoặc thương hiệu..."
+          class="w-full h-10 pl-3.5 pr-9 rounded-xl border border-slate-200 text-xs font-medium outline-hidden focus:border-[#DC2626]"
+        />
+      </div>
+
+      <select
+        id="admin-product-category"
+        class="h-10 px-3 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 outline-hidden focus:border-[#DC2626]"
+      >
+        <option value="">Tất cả danh mục</option>
+        ${Object.entries(categoryNameMap)
+          .map(
+            ([id, label]) =>
+              `<option value="${id}" ${String(selectedCategoryId) === String(id) ? 'selected' : ''}>${esc(label)}</option>`
+          )
+          .join('')}
+      </select>
+
+      <button
+        type="button"
+        id="admin-product-search-btn"
+        class="h-10 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer"
+      >
+        Tìm kiếm
+      </button>
+
+      <button
+        type="button"
+        id="admin-product-reset-btn"
+        class="h-10 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+      >
+        Đặt lại
       </button>
     </div>
 
@@ -248,19 +314,41 @@ function renderProductsTable() {
 }
 
 function bindProductEvents() {
+  const runSearch = () => {
+    searchKeyword = document.getElementById('admin-product-search')?.value || '';
+    selectedCategoryId = document.getElementById('admin-product-category')?.value || '';
+    currentPage = 1;
+    applyProductFilterAndPage();
+  };
+
+  document.getElementById('admin-product-search-btn')?.addEventListener('click', runSearch);
+  document.getElementById('admin-product-search')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      runSearch();
+    }
+  });
+  document.getElementById('admin-product-category')?.addEventListener('change', runSearch);
+  document.getElementById('admin-product-reset-btn')?.addEventListener('click', () => {
+    searchKeyword = '';
+    selectedCategoryId = '';
+    currentPage = 1;
+    applyProductFilterAndPage();
+  });
+
   // Trang trước
-  document.getElementById('btn-prev-page')?.addEventListener('click', async () => {
+  document.getElementById('btn-prev-page')?.addEventListener('click', () => {
     if (currentPage > 1) {
       currentPage--;
-      await loadProducts();
+      applyProductFilterAndPage();
     }
   });
 
   // Trang sau
-  document.getElementById('btn-next-page')?.addEventListener('click', async () => {
+  document.getElementById('btn-next-page')?.addEventListener('click', () => {
     if (currentPage < totalPages) {
       currentPage++;
-      await loadProducts();
+      applyProductFilterAndPage();
     }
   });
   document.getElementById('btn-add-product')?.addEventListener('click', () => {

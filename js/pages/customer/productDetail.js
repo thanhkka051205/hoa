@@ -13,6 +13,7 @@ import { mockService } from "../../services/mockService.js";
 import { formatVND } from "../../utils/format.js";
 import { esc, getQueryParam } from "../../utils/dom.js";
 import { cartStore } from "../../stores/cartStore.js";
+import { tokenManager } from "../../services/apiClient.js";
 import { toast } from "../../components/shared/toast.js";
 import { openModal } from "../../components/shared/modal.js";
 import {
@@ -803,6 +804,10 @@ function bindInitialEvents() {
 
   // 5. Thêm vào giỏ hàng (Desktop và Mobile)
   const handleAddToCart = async () => {
+    if (!tokenManager.get("client")) {
+      toast.warning("Vui lòng đăng nhập tài khoản để thêm sản phẩm vào giỏ hàng.");
+      return;
+    }
     if (!selectedVariant) {
       toast.warning("Vui lòng chọn phiên bản sản phẩm!");
       return;
@@ -843,6 +848,10 @@ function bindInitialEvents() {
 
   // 6. Mua ngay (Desktop và Mobile)
   const handleBuyNow = async () => {
+    if (!tokenManager.get("client")) {
+      toast.warning("Vui lòng đăng nhập tài khoản để mua hàng.");
+      return;
+    }
     if (!selectedVariant) {
       toast.warning("Vui lòng chọn phiên bản sản phẩm!");
       return;

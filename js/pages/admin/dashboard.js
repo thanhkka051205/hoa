@@ -106,44 +106,82 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
   };
 }
 
+async function fetchAllOrders() {
+  if (!apiClient.getOrders) return [];
+  const first = await apiClient.getOrders({ current: 1, pageSize: 100 });
+  const list = [...extractList(first)];
+  const meta = first?.meta || first;
+  const pages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  if (pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: pages - 1 }, (_, i) =>
+        apiClient.getOrders({ current: i + 2, pageSize: 100 }),
+      ),
+    );
+    rest.forEach((r) => list.push(...extractList(r)));
+  }
+  return list;
+}
+
+async function fetchAllAdminProducts() {
+  if (apiClient.getAdminProducts) {
+    const res = await apiClient.getAdminProducts();
+    const list = extractList(res);
+    if (list.length > 0) return list;
+  }
+  if (!apiClient.getProducts) return [];
+  const first = await apiClient.getProducts({ current: 1, pageSize: 100 });
+  const list = [...extractList(first)];
+  const meta = first?.meta || first;
+  const pages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+  if (pages > 1) {
+    const rest = await Promise.all(
+      Array.from({ length: pages - 1 }, (_, i) =>
+        apiClient.getProducts({ current: i + 2, pageSize: 100 }),
+      ),
+    );
+    rest.forEach((r) => list.push(...extractList(r)));
+  }
+  return list;
+}
+
 async function loadRealDashboardStats() {
-  try {
-    const res = await apiClient.getDashboardStats();
-    const data = unwrapRestResponse ? unwrapRestResponse(res) : res;
-    if (data && typeof data === "object") {
-      return {
-        revenueMonth: Number(data.revenueMonth ?? data.monthlyRevenue ?? 0),
-        totalOrders: Number(data.totalOrders ?? data.orderCount ?? 0),
-        avgOrderValue: Number(data.avgOrderValue ?? 0),
-        totalStock: Number(data.totalStock ?? data.stockCount ?? 0),
-        categoryStats: Array.isArray(data.categoryStats)
-          ? data.categoryStats
-          : [],
-        topProducts: Array.isArray(data.topProducts) ? data.topProducts : [],
-      };
-    }
-  } catch (err) {
-    if (err?.status !== 404) {
-      console.warn(
-        "Fallback tính dashboard từ orders/products:",
-        err?.message || err,
-      );
+  const skipStatsApi = sessionStorage.getItem("ph_skip_dashboard_stats") === "1";
+  if (!skipStatsApi) {
+    try {
+      const res = await apiClient.getDashboardStats();
+      const data = unwrapRestResponse ? unwrapRestResponse(res) : res;
+      if (data && typeof data === "object" && (data.totalOrders != null || data.revenueMonth != null)) {
+        return {
+          revenueMonth: Number(data.revenueMonth ?? data.monthlyRevenue ?? 0),
+          totalOrders: Number(data.totalOrders ?? data.orderCount ?? 0),
+          avgOrderValue: Number(data.avgOrderValue ?? 0),
+          totalStock: Number(data.totalStock ?? data.stockCount ?? 0),
+          categoryStats: Array.isArray(data.categoryStats)
+            ? data.categoryStats
+            : [],
+          topProducts: Array.isArray(data.topProducts) ? data.topProducts : [],
+        };
+      }
+    } catch (err) {
+      if (err?.status === 404 || err?.status === 405) {
+        sessionStorage.setItem("ph_skip_dashboard_stats", "1");
+      } else {
+        console.warn(
+          "Fallback tính dashboard từ orders/products:",
+          err?.message || err,
+        );
+      }
     }
   }
 
   const [ordersRes, productsRes] = await Promise.allSettled([
-    apiClient.getOrders
-      ? apiClient.getOrders({ current: 1, pageSize: 25 })
-      : Promise.resolve([]),
-    apiClient.getProducts
-      ? apiClient.getProducts({ current: 1, pageSize: 25 })
-      : Promise.resolve([]),
+    fetchAllOrders(),
+    fetchAllAdminProducts(),
   ]);
 
-  const orders =
-    ordersRes.status === "fulfilled" ? extractList(ordersRes.value) : [];
-  const products =
-    productsRes.status === "fulfilled" ? extractList(productsRes.value) : [];
+  const orders = ordersRes.status === "fulfilled" ? ordersRes.value : [];
+  const products = productsRes.status === "fulfilled" ? productsRes.value : [];
 
   return buildStatsFromOrdersAndProducts(orders, products);
 }

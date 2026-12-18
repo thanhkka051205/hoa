@@ -25,34 +25,42 @@ function ensureToastContainer() {
 
 const STYLES = {
   success: {
-    bg: '#ffffff',
-    border: '#a7f3d0',
+    bg: '#ecfdf5',
+    border: '#6ee7b7',
     accent: '#059669',
-    iconBg: '#ecfdf5',
+    iconBg: '#d1fae5',
+    titleColor: '#065f46',
+    msgColor: '#064e3b',
     title: 'Thành công',
     svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
   },
   error: {
-    bg: '#ffffff',
-    border: '#fecaca',
+    bg: '#fef2f2',
+    border: '#f87171',
     accent: '#dc2626',
-    iconBg: '#fef2f2',
+    iconBg: '#fee2e2',
+    titleColor: '#991b1b',
+    msgColor: '#7f1d1d',
     title: 'Có lỗi xảy ra',
     svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
   },
   warning: {
-    bg: '#ffffff',
-    border: '#fde68a',
-    accent: '#d97706',
-    iconBg: '#fffbeb',
-    title: 'Lưu ý',
-    svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    bg: '#fef2f2',
+    border: '#f87171',
+    accent: '#dc2626',
+    iconBg: '#fee2e2',
+    titleColor: '#991b1b',
+    msgColor: '#7f1d1d',
+    title: 'Cảnh báo',
+    svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#dc2626" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
   },
   info: {
     bg: '#ffffff',
     border: '#bfdbfe',
     accent: '#2563eb',
     iconBg: '#eff6ff',
+    titleColor: '#1e3a8a',
+    msgColor: '#334155',
     title: 'Thông báo',
     svg: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
   },
@@ -90,7 +98,7 @@ export function showToast(arg1, arg2 = 'info', duration = 3200) {
   Object.assign(toast.style, {
     pointerEvents: 'auto',
     background: cfg.bg,
-    color: '#0f172a',
+    color: cfg.msgColor || '#0f172a',
     border: `1px solid ${cfg.border}`,
     borderLeft: `4px solid ${cfg.accent}`,
     borderRadius: '14px',
@@ -110,8 +118,8 @@ export function showToast(arg1, arg2 = 'info', duration = 3200) {
       ${cfg.svg}
     </div>
     <div style="flex:1;min-width:0;">
-      <div style="font-size:13px;font-weight:700;color:#0f172a;line-height:1.3;">${cfg.title}</div>
-      <div style="font-size:13px;color:#334155;line-height:1.45;margin-top:2px;word-break:break-word;">${cleanMsg}</div>
+      <div style="font-size:13px;font-weight:700;color:${cfg.titleColor || '#0f172a'};line-height:1.3;">${cfg.title}</div>
+      <div style="font-size:13px;color:${cfg.msgColor || '#334155'};line-height:1.45;margin-top:2px;word-break:break-word;">${cleanMsg}</div>
     </div>
     <button type="button" aria-label="Đóng" style="border:none;background:transparent;color:#94a3b8;cursor:pointer;padding:2px;line-height:1;font-size:16px;">✕</button>
   `;
