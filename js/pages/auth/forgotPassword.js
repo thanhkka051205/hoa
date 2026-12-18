@@ -9,7 +9,33 @@ renderFooter();
 const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
 const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
 
-let verifiedEmail = "";
+function passwordFieldHtml({ id, name, label, placeholder }) {
+  return `
+    <div style="margin-bottom:14px;">
+      <label for="${id}" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
+        ${label} <span style="color:#dc2626;">*</span>
+      </label>
+      <div style="position:relative;">
+        <input
+          type="password"
+          id="${id}"
+          name="${name}"
+          placeholder="${placeholder}"
+          style="width:100%;height:42px;padding:0 42px 0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
+        />
+        <button
+          type="button"
+          data-toggle-pwd="${id}"
+          aria-label="Hiện hoặc ẩn mật khẩu"
+          style="position:absolute;right:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;background:transparent;color:#64748b;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;"
+        >
+          ${EYE_OPEN_SVG}
+        </button>
+      </div>
+      <div id="err-${id}" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
+    </div>
+  `;
+}
 
 function renderForgotPasswordPage() {
   const container =
@@ -34,12 +60,11 @@ function renderForgotPasswordPage() {
             </span>
           </a>
           <h1 style="font-size:21px;font-weight:800;color:#0f172a;margin:0 0 4px;">Quên mật khẩu</h1>
-          <p id="fp-subtitle" style="font-size:13px;color:#64748b;margin:0;">Nhập email đã đăng ký để đặt lại mật khẩu mới</p>
+          <p style="font-size:13px;color:#64748b;margin:0;">Nhập email, mật khẩu hiện tại và mật khẩu mới</p>
         </div>
 
-        <!-- Bước 1: Kiểm tra email -->
-        <form id="ph-forgot-email-form" novalidate>
-          <div style="margin-bottom:16px;">
+        <form id="ph-forgot-password-form" novalidate>
+          <div style="margin-bottom:14px;">
             <label for="fp-email" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
               Email <span style="color:#dc2626;">*</span>
             </label>
@@ -53,83 +78,42 @@ function renderForgotPasswordPage() {
             <div id="err-fp-email" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
           </div>
 
-          <button
-            type="submit"
-            id="fp-check-btn"
-            style="width:100%;height:44px;border-radius:12px;border:none;background:#dc2626;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,0.22);"
-          >
-            Kiểm tra email
-          </button>
-        </form>
+          ${passwordFieldHtml({
+            id: "fp-currentPassword",
+            name: "currentPassword",
+            label: "Mật khẩu hiện tại",
+            placeholder: "Nhập mật khẩu hiện tại",
+          })}
 
-        <!-- Bước 2: Nhập mật khẩu mới & xác nhận mật khẩu mới -->
-        <form id="ph-forgot-reset-form" novalidate style="display:none;">
-          <div style="margin-bottom:14px;padding:10px 12px;border-radius:10px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13px;color:#334155;">
-            Tài khoản: <strong id="fp-verified-email" style="color:#0f172a;"></strong>
-            <button type="button" id="fp-change-email-btn" style="float:right;border:none;background:transparent;color:#dc2626;font-size:12px;font-weight:700;cursor:pointer;">Đổi email</button>
-          </div>
+          ${passwordFieldHtml({
+            id: "fp-newPassword",
+            name: "newPassword",
+            label: "Mật khẩu mới",
+            placeholder: "Tối thiểu 8 ký tự...",
+          })}
 
-          <div style="margin-bottom:14px;">
-            <label for="fp-newPassword" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Mật khẩu mới <span style="color:#dc2626;">*</span>
-            </label>
-            <div style="position:relative;">
-              <input
-                type="password"
-                id="fp-newPassword"
-                name="newPassword"
-                placeholder="Tối thiểu 8 ký tự (hoa, thường, số, ký tự đặc biệt)"
-                style="width:100%;height:42px;padding:0 42px 0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
-              />
-              <button
-                type="button"
-                data-toggle-pwd="fp-newPassword"
-                aria-label="Hiện hoặc ẩn mật khẩu"
-                style="position:absolute;right:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;background:transparent;color:#64748b;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;"
-              >
-                ${EYE_OPEN_SVG}
-              </button>
-            </div>
-            <div id="err-fp-newPassword" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
-          </div>
+          ${passwordFieldHtml({
+            id: "fp-confirmPassword",
+            name: "confirmPassword",
+            label: "Xác nhận mật khẩu mới",
+            placeholder: "Nhập lại mật khẩu mới",
+          })}
 
-          <div style="margin-bottom:18px;">
-            <label for="fp-confirmPassword" style="display:block;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:6px;">
-              Xác nhận mật khẩu mới <span style="color:#dc2626;">*</span>
-            </label>
-            <div style="position:relative;">
-              <input
-                type="password"
-                id="fp-confirmPassword"
-                name="confirmPassword"
-                placeholder="Nhập lại mật khẩu mới"
-                style="width:100%;height:42px;padding:0 42px 0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
-              />
-              <button
-                type="button"
-                data-toggle-pwd="fp-confirmPassword"
-                aria-label="Hiện hoặc ẩn mật khẩu"
-                style="position:absolute;right:8px;top:50%;transform:translateY(-50%);width:32px;height:32px;border:none;background:transparent;color:#64748b;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;"
-              >
-                ${EYE_OPEN_SVG}
-              </button>
-            </div>
-            <div id="err-fp-confirmPassword" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-top:5px;"></div>
-          </div>
+          <div id="err-fp-form" style="display:none;font-size:12px;font-weight:600;color:#dc2626;margin-bottom:12px;padding:9px 12px;border-radius:10px;background:#fef2f2;border:1px solid #f87171;"></div>
 
           <button
             type="submit"
-            id="fp-reset-btn"
+            id="fp-submit-btn"
             style="width:100%;height:44px;border-radius:12px;border:none;background:#dc2626;color:#ffffff;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 4px 12px rgba(220,38,38,0.22);"
           >
             Đổi mật khẩu
           </button>
         </form>
 
-        <div id="fp-message" style="display:none;margin-top:14px;padding:11px 14px;border-radius:11px;font-size:13px;font-weight:600;line-height:1.45;"></div>
-
-        <div style="text-align:center;margin-top:20px;font-size:13px;color:#64748b;">
-          <a href="./login.html" style="font-weight:700;color:#dc2626;text-decoration:none;">← Quay lại đăng nhập</a>
+        <div style="text-align:center;margin-top:18px;">
+          <a href="./login.html" style="font-size:13px;font-weight:700;color:#dc2626;text-decoration:none;">
+            ← Quay lại đăng nhập
+          </a>
         </div>
       </div>
     </div>
@@ -138,203 +122,164 @@ function renderForgotPasswordPage() {
   bindEvents();
 }
 
-function setFieldError(id, msg) {
-  const input = document.getElementById(`fp-${id}`);
-  const errEl = document.getElementById(`err-fp-${id}`);
-  if (!input || !errEl) return;
-  if (msg) {
-    input.style.borderColor = "#dc2626";
-    input.style.background = "#fef2f2";
-    errEl.textContent = msg;
-    errEl.style.display = "block";
-  } else {
-    input.style.borderColor = "#cbd5e1";
-    input.style.background = "#ffffff";
-    errEl.textContent = "";
-    errEl.style.display = "none";
+function setError(id, msg) {
+  const errEl = document.getElementById(`err-${id}`);
+  const inputEl = document.getElementById(id);
+  if (errEl) {
+    errEl.textContent = msg || "";
+    errEl.style.display = msg ? "block" : "none";
+  }
+  if (inputEl) {
+    inputEl.style.borderColor = msg ? "#dc2626" : "#cbd5e1";
   }
 }
 
-function showMessage(text, isError = false) {
-  const box = document.getElementById("fp-message");
-  if (!box) return;
-  if (!text) {
-    box.style.display = "none";
-    box.textContent = "";
-    return;
-  }
-  box.textContent = text;
-  box.style.display = "block";
-  if (isError) {
-    box.style.background = "#fef2f2";
-    box.style.border = "1px solid #f87171";
-    box.style.color = "#991b1b";
-  } else {
-    box.style.background = "#ecfdf5";
-    box.style.border = "1px solid #6ee7b7";
-    box.style.color = "#065f46";
-  }
-}
-
-function goToStep(step) {
-  const emailForm = document.getElementById("ph-forgot-email-form");
-  const resetForm = document.getElementById("ph-forgot-reset-form");
-  const subtitle = document.getElementById("fp-subtitle");
-  const verifiedEl = document.getElementById("fp-verified-email");
-
-  if (step === 2) {
-    if (emailForm) emailForm.style.display = "none";
-    if (resetForm) resetForm.style.display = "block";
-    if (subtitle) subtitle.textContent = "Nhập mật khẩu mới cho tài khoản của bạn";
-    if (verifiedEl) verifiedEl.textContent = verifiedEmail;
-  } else {
-    if (emailForm) emailForm.style.display = "block";
-    if (resetForm) resetForm.style.display = "none";
-    if (subtitle) subtitle.textContent = "Nhập email đã đăng ký để đặt lại mật khẩu mới";
-  }
+function setFormError(msg) {
+  const el = document.getElementById("err-fp-form");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.display = msg ? "block" : "none";
 }
 
 function bindEvents() {
-  const emailForm = document.getElementById("ph-forgot-email-form");
-  const resetForm = document.getElementById("ph-forgot-reset-form");
-  const emailInput = document.getElementById("fp-email");
-  const checkBtn = document.getElementById("fp-check-btn");
-  const resetBtn = document.getElementById("fp-reset-btn");
-
-  ["email", "newPassword", "confirmPassword"].forEach((field) => {
-    document.getElementById(`fp-${field}`)?.addEventListener("input", () => {
-      setFieldError(field, "");
-      showMessage("");
-    });
-  });
-
   document.querySelectorAll("[data-toggle-pwd]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const targetId = btn.getAttribute("data-toggle-pwd");
+      const targetId = btn.dataset.togglePwd;
       const input = document.getElementById(targetId);
       if (!input) return;
-      const isPwd = input.type === "password";
-      input.type = isPwd ? "text" : "password";
-      btn.innerHTML = isPwd ? EYE_OFF_SVG : EYE_OPEN_SVG;
+      const isHidden = input.type === "password";
+      input.type = isHidden ? "text" : "password";
+      btn.innerHTML = isHidden ? EYE_OFF_SVG : EYE_OPEN_SVG;
     });
   });
 
-  document.getElementById("fp-change-email-btn")?.addEventListener("click", () => {
-    verifiedEmail = "";
-    showMessage("");
-    goToStep(1);
+  [
+    "fp-email",
+    "fp-currentPassword",
+    "fp-newPassword",
+    "fp-confirmPassword",
+  ].forEach((id) => {
+    document.getElementById(id)?.addEventListener("input", () => {
+      setError(id, "");
+      setFormError("");
+    });
   });
 
-  // Bước 1: Kiểm tra email qua API thật
-  emailForm?.addEventListener("submit", async (e) => {
+  const form = document.getElementById("ph-forgot-password-form");
+  const submitBtn = document.getElementById("fp-submit-btn");
+
+  form?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    setFieldError("email", "");
-    showMessage("");
+    setFormError("");
 
-    const email = (emailInput?.value || "").trim();
-    if (!email) {
-      setFieldError("email", "Vui lòng nhập email");
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      setFieldError("email", "Email không đúng định dạng");
-      return;
-    }
-
-    checkBtn.disabled = true;
-    checkBtn.textContent = "Đang kiểm tra...";
-
-    try {
-      await apiClient.post("/auth/forgot-password", { email });
-      verifiedEmail = email;
-      goToStep(2);
-      showMessage("Email hợp lệ. Vui lòng nhập mật khẩu mới.", false);
-    } catch (err) {
-      if (err?.status === 404 || err?.status === 405 || err?.status === 501) {
-        const msg = err?.data?.message || "";
-        if (msg && msg.toLowerCase().includes("email")) {
-          setFieldError("email", msg);
-        } else {
-          showMessage(
-            "Backend hiện chưa mở API kiểm tra email khôi phục mật khẩu (POST /api/auth/forgot-password).",
-            true,
-          );
-        }
-      } else if (err?.status === 400) {
-        setFieldError("email", err?.data?.message || "Email không tồn tại trong hệ thống.");
-      } else {
-        showMessage(
-          err?.data?.message || err?.message || "Không thể kiểm tra email.",
-          true,
-        );
-      }
-    } finally {
-      checkBtn.disabled = false;
-      checkBtn.textContent = "Kiểm tra email";
-    }
-  });
-
-  // Bước 2: Đổi mật khẩu qua API thật
-  resetForm?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    setFieldError("newPassword", "");
-    setFieldError("confirmPassword", "");
-    showMessage("");
-
+    const email = document.getElementById("fp-email")?.value?.trim() || "";
+    const currentPassword =
+      document.getElementById("fp-currentPassword")?.value || "";
     const newPassword = document.getElementById("fp-newPassword")?.value || "";
     const confirmPassword =
       document.getElementById("fp-confirmPassword")?.value || "";
 
-    const pwdRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
-    let hasError = false;
-    if (!newPassword) {
-      setFieldError("newPassword", "Vui lòng nhập mật khẩu mới");
-      hasError = true;
-    } else if (!pwdRegex.test(newPassword)) {
-      setFieldError(
-        "newPassword",
-        "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt",
-      );
-      hasError = true;
-    }
-    if (!confirmPassword) {
-      setFieldError("confirmPassword", "Vui lòng xác nhận mật khẩu mới");
-      hasError = true;
-    } else if (confirmPassword !== newPassword) {
-      setFieldError("confirmPassword", "Mật khẩu xác nhận không khớp");
-      hasError = true;
-    }
-    if (hasError) return;
+    let valid = true;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const strongPwdRegex =
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-    resetBtn.disabled = true;
-    resetBtn.textContent = "Đang đổi mật khẩu...";
+    if (!email) {
+      setError("fp-email", "Vui lòng nhập email.");
+      valid = false;
+    } else if (!emailRegex.test(email)) {
+      setError("fp-email", "Email không đúng định dạng.");
+      valid = false;
+    }
+
+    if (!currentPassword) {
+      setError("fp-currentPassword", "Vui lòng nhập mật khẩu hiện tại.");
+      valid = false;
+    }
+
+    if (!newPassword) {
+      setError("fp-newPassword", "Mật khẩu mới không được để trống.");
+      valid = false;
+    } else if (!strongPwdRegex.test(newPassword)) {
+      setError(
+        "fp-newPassword",
+        "Mật khẩu mới tối thiểu 8 ký tự gồm chữ hoa, chữ thường, số và ký tự đặc biệt.",
+      );
+      valid = false;
+    }
+
+    if (!confirmPassword) {
+      setError("fp-confirmPassword", "Xác nhận mật khẩu không được để trống.");
+      valid = false;
+    } else if (newPassword && confirmPassword !== newPassword) {
+      setError("fp-confirmPassword", "Mật khẩu không khớp");
+      valid = false;
+    }
+
+    if (!valid) return;
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = "Đang xử lý...";
+    }
 
     try {
-      await apiClient.post("/auth/reset-password", {
-        email: verifiedEmail,
+      await apiClient.put("/auth/forgot-password", {
+        email,
+        currentPassword,
         newPassword,
         confirmPassword,
       });
-      showToast("Đổi mật khẩu thành công! Vui lòng đăng nhập lại.", "success");
-      showMessage("Đổi mật khẩu thành công. Đang chuyển về trang đăng nhập...", false);
+      showToast(
+        "success",
+        "Thành công",
+        "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",
+      );
       setTimeout(() => {
         window.location.href = "./login.html";
-      }, 700);
+      }, 900);
     } catch (err) {
-      if (err?.status === 404 || err?.status === 405 || err?.status === 501) {
-        showMessage(
-          "Backend hiện chưa mở API đổi mật khẩu (POST /api/auth/reset-password).",
-          true,
-        );
-      } else {
-        showMessage(
-          err?.data?.message || err?.message || "Không thể đổi mật khẩu.",
-          true,
-        );
+      const data = err?.data || {};
+      const rawMsg =
+        (data.message && data.message !== "Validation Error"
+          ? data.message
+          : "") ||
+        (data.error && data.error !== "Validation Error" ? data.error : "") ||
+        (err?.message && err.message !== "Validation Error" ? err.message : "");
+
+      let handledField = false;
+      const fieldMap = {
+        email: "fp-email",
+        currentPassword: "fp-currentPassword",
+        oldPassword: "fp-currentPassword",
+        newPassword: "fp-newPassword",
+        confirmPassword: "fp-confirmPassword",
+      };
+
+      if (rawMsg && rawMsg.includes(":")) {
+        rawMsg.split(";").forEach((part) => {
+          const idx = part.indexOf(":");
+          if (idx === -1) return;
+          const field = part.slice(0, idx).trim();
+          const detail = part.slice(idx + 1).trim();
+          if (fieldMap[field] && detail) {
+            setError(fieldMap[field], detail);
+            handledField = true;
+          }
+        });
+      }
+
+      if (!handledField) {
+        const displayMsg =
+          rawMsg || "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.";
+        setFormError(displayMsg);
+        showToast("error", "Đổi mật khẩu thất bại", displayMsg);
       }
     } finally {
-      resetBtn.disabled = false;
-      resetBtn.textContent = "Đổi mật khẩu";
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Đổi mật khẩu";
+      }
     }
   });
 }

@@ -87,7 +87,7 @@ function renderRegisterPage() {
                 type="password"
                 id="reg-password"
                 name="password"
-                placeholder="Tối thiểu 8 ký tự (hoa, thường, số, ký tự đặc biệt)"
+                placeholder="Tối thiểu 8 ký tự..."
                 style="width:100%;height:42px;padding:0 42px 0 14px;border-radius:11px;border:1px solid #cbd5e1;font-size:14px;color:#0f172a;outline:none;box-sizing:border-box;"
               />
               <button
@@ -242,7 +242,10 @@ function bindRegisterEvents() {
       setRegError("fullName", "Vui lòng nhập họ và tên");
       hasError = true;
     } else if (!/^[\p{L}\s]+$/u.test(fullName)) {
-      setRegError("fullName", "Họ và tên không được chứa số hoặc ký tự đặc biệt");
+      setRegError(
+        "fullName",
+        "Họ và tên không được chứa số hoặc ký tự đặc biệt",
+      );
       hasError = true;
     }
     if (!email) {
@@ -268,7 +271,10 @@ function bindRegisterEvents() {
       setRegError("password", "Vui lòng nhập mật khẩu");
       hasError = true;
     } else if (!pwdRegex.test(password)) {
-      setRegError("password", "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt");
+      setRegError(
+        "password",
+        "Mật khẩu cần ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt",
+      );
       hasError = true;
     }
     if (confirmPassword !== password) {
