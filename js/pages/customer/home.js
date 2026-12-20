@@ -239,61 +239,66 @@ async function fetchProductsFromBackend(forceRefresh = false) {
 }
 
 function populateBrandOptions() {
+  const categoryProducts = state.category === "ALL"
+    ? state.products
+    : state.products.filter(
+        (p) => p.category === state.category
+      );
+
+  const uniqueBrands = [...new Set(
+    categoryProducts
+      .map((p) => p.brand?.trim())
+      .filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "vi"));
+
+  const uniqueSpecs = [...new Set(
+    categoryProducts.flatMap((p) =>
+      Array.isArray(p.variantSpecs) ? p.variantSpecs : []
+    ).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "vi"));
+
+  // Lấy màu sắc theo danh mục
+  const uniqueColors = [...new Set(
+    categoryProducts.flatMap((p) =>
+      Array.isArray(p.variantColors) ? p.variantColors : []
+    ).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, "vi"));
+
+  if (!uniqueBrands.includes(state.brand)) state.brand = "ALL";
+  if (!uniqueSpecs.includes(state.spec)) state.spec = "ALL";
+  if (!uniqueColors.includes(state.color)) state.color = "ALL";
+
   const brandSelect = document.getElementById("ph-brand-select");
   if (brandSelect) {
-    const uniqueBrands = Array.from(
-      new Set(
-        state.products.map((p) => p.brand).filter((b) => b && b.length > 0),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "vi"));
-
     brandSelect.innerHTML = `
       <option value="ALL">Thương hiệu: Tất cả</option>
-      ${uniqueBrands
-        .map(
-          (b) =>
-            `<option value="${b}" ${state.brand === b ? "selected" : ""}>${b}</option>`,
-        )
-        .join("")}
+      ${uniqueBrands.map((b) => `
+        <option value="${b}">${b}</option>
+      `).join("")}
     `;
+    brandSelect.value = state.brand;
   }
 
   const specSelect = document.getElementById("ph-spec-select");
   if (specSelect) {
-    const uniqueSpecs = Array.from(
-      new Set(
-        state.products.flatMap((p) => (Array.isArray(p.variantSpecs) ? p.variantSpecs : [])).filter(Boolean),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "vi"));
-
     specSelect.innerHTML = `
       <option value="ALL">Công suất / Thông số: Tất cả</option>
-      ${uniqueSpecs
-        .map(
-          (s) =>
-            `<option value="${s}" ${state.spec === s ? "selected" : ""}>${s}</option>`,
-        )
-        .join("")}
+      ${uniqueSpecs.map((s) => `
+        <option value="${s}">${s}</option>
+      `).join("")}
     `;
+    specSelect.value = state.spec;
   }
 
   const colorSelect = document.getElementById("ph-color-select");
   if (colorSelect) {
-    const uniqueColors = Array.from(
-      new Set(
-        state.products.flatMap((p) => (Array.isArray(p.variantColors) ? p.variantColors : [])).filter(Boolean),
-      ),
-    ).sort((a, b) => a.localeCompare(b, "vi"));
-
     colorSelect.innerHTML = `
       <option value="ALL">Màu sắc: Tất cả</option>
-      ${uniqueColors
-        .map(
-          (c) =>
-            `<option value="${c}" ${state.color === c ? "selected" : ""}>${c}</option>`,
-        )
-        .join("")}
+      ${uniqueColors.map((c) => `
+        <option value="${c}">${c}</option>
+      `).join("")}
     `;
+    colorSelect.value = state.color;
   }
 }
 
@@ -518,8 +523,7 @@ function renderProductsBatch() {
       const isFirst = state.currentPage <= 1;
       const isLast = state.currentPage >= totalPages;
       loadMoreWrap.innerHTML = `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:20px;padding:16px 4px;border-top:1px solid #e2e8f0;">
-          <span style="font-size:13px;color:#64748b;font-weight:500;">Trang ${state.currentPage}/${totalPages}</span>
+        <div style="display:flex;align-items:center;justify-content:center;gap:16px;flex-wrap:wrap;margin-top:20px;padding:16px 4px;border-top:1px solid #e2e8f0;">
           <div style="display:flex;align-items:center;gap:10px;">
             <button
               type="button"
@@ -648,11 +652,13 @@ function renderHomeLayout() {
       .ph-chip-row::-webkit-scrollbar { display: none; }
       .ph-toolbar-row {
         display: flex;
-        flex-wrap: wrap;
+        flex-wrap: nowrap;
         align-items: center;
-        justify-content: space-between;
-        gap: 10px;
+        justify-content: flex-start;
+        gap: 12px;
         padding-top: 10px;
+        width: 100%;
+        overflow-x: auto;
       }
       .ph-select {
         height: 35px;
@@ -665,6 +671,21 @@ function renderHomeLayout() {
         color: #0f172a;
         outline: none;
         cursor: pointer;
+      }
+      #ph-price-select {
+        width: 130px;
+      }
+
+      #ph-brand-select {
+        width: 155px;
+      }
+
+      #ph-spec-select {
+        width: 190px;
+      }
+
+      #ph-color-select {
+        width: 145px;
       }
     </style>
 
@@ -703,7 +724,7 @@ function renderHomeLayout() {
         </div>
 
         <div class="ph-toolbar-row">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:nowrap;white-space:nowrap;flex-shrink:0;">
             <span style="font-size:12.5px;font-weight:600;color:#64748b;">Sắp xếp theo:</span>
             <button type="button" data-sort-tab="ALL" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
               Mới nhất
@@ -716,7 +737,7 @@ function renderHomeLayout() {
             </button>
           </div>
 
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:nowrap;white-space:nowrap;flex-shrink:0;">
             <select id="ph-price-select" class="ph-select" aria-label="Khoảng giá">
               ${PRICE_RANGES.map((r) => `<option value="${r.id}">${r.label}</option>`).join("")}
             </select>
@@ -753,6 +774,7 @@ function bindEvents() {
   document.querySelectorAll("[data-cat-chip]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.category = btn.getAttribute("data-cat-chip") || "ALL";
+      populateBrandOptions();
       applyFiltersAndRender(true);
     });
   });

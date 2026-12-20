@@ -29,9 +29,22 @@
         flex: 1;
       }
     </style>
+    <style>
+      body.home-page #app-header {
+        position: sticky;
+        top: 0;
+        z-index: 1000;
+      }
+
+      body.home-page #app-header > header {
+        position: sticky !important;
+        top: 0 !important;
+        z-index: 1000 !important;
+      }
+    </style>
   </head>
-  <body>
-    <div id="app-header"></div>
+  <body class="home-page">
+    <div id="app-header"style="height:76px;flex-shrink:0;"></div>
     <main id="app-main"></main>
     <div id="app-footer"></div>
 
