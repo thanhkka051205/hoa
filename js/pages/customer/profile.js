@@ -106,45 +106,125 @@ function renderPage() {
   const content = document.getElementById("profile-content");
   if (!content) return;
 
+  const user = state.user || {};
+  const initial =
+    String(user.fullName || "T").trim().charAt(0).toUpperCase() || "T";
+
   const panel = state.profileLoading
-    ? '<div class="rounded-xl border border-slate-200 bg-white p-8 text-sm text-slate-600">Đang tải tài khoản...</div>'
+    ? `<div class="rounded-2xl border border-red-100 bg-white p-8 text-sm text-slate-600">
+         Đang tải tài khoản...
+       </div>`
     : state.profileError
-      ? `<div class="rounded-xl border border-red-200 bg-white p-6 text-sm text-red-700" role="alert">
-          <p>Không thể tải thông tin từ Backend: ${esc(state.profileError)}</p>
-          <button type="button" id="profile-retry" class="mt-4 rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700">Thử lại</button>
-        </div>`
+      ? `<div class="rounded-2xl border border-red-200 bg-white p-6 text-sm text-red-700" role="alert">
+           <p>Không thể tải thông tin từ Backend: ${esc(state.profileError)}</p>
+           <button type="button" id="profile-retry"
+             class="mt-4 rounded-lg border border-red-500 px-4 py-2 font-semibold text-red-700">
+             Thử lại
+           </button>
+         </div>`
       : renderActivePanel();
 
   content.innerHTML = `
-    <div class="mx-auto max-w-6xl">
-      <p class="mb-2 text-sm text-slate-500"><a href="/index.html" class="hover:underline">Trang chủ</a> &gt; Tài khoản của tôi</p>
-      <h1 class="mb-5 text-2xl font-bold text-slate-900">Tài khoản của tôi</h1>
-      <div class="grid gap-5 md:grid-cols-[230px_minmax(0,1fr)]">
-        <nav class="h-fit rounded-xl border border-slate-200 bg-slate-50 p-2" aria-label="Các mục tài khoản">
-          ${tabs
-            .map(
-              (tab) => `
-            <button type="button" data-account-tab="${tab.id}" aria-current="${state.activeTab === tab.id ? "page" : "false"}"
-              class="mb-1 w-full rounded-md border px-3 py-3 text-left text-sm ${state.activeTab === tab.id ? "border-blue-700 bg-blue-100 font-bold text-blue-800" : "border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-100"}">
-              ${tab.label}
-            </button>
-          `,
-            )
-            .join("")}
-        </nav>
-        <section class="min-w-0">${state.lockMessage || panel}</section>
+    <div class="mx-auto max-w-7xl">
+
+      <!-- Breadcrumb và tiêu đề -->
+      <div class="relative mb-8 overflow-hidden rounded-2xl bg-gradient-to-r from-red-50 via-white to-red-100 px-5 py-7 sm:px-8">
+        <div class="relative z-10">
+          <p class="mb-3 text-sm text-slate-500">
+            <a href="/index.html" class="hover:text-red-600">Trang chủ</a>
+            <span class="mx-2">›</span>
+            Tài khoản của tôi
+          </p>
+
+          <h1 class="border-l-4 border-red-600 pl-4 text-2xl font-extrabold text-slate-900 sm:text-3xl">
+            Tài khoản của tôi
+          </h1>
+
+          <p class="mt-2 pl-5 text-sm text-slate-500">
+            Quản lý thông tin và bảo mật tài khoản của bạn
+          </p>
+        </div>
+
+        <div class="pointer-events-none absolute -right-5 -top-8 h-40 w-40 rounded-full bg-red-200/40 blur-2xl"></div>
+        <div class="pointer-events-none absolute -bottom-16 right-32 h-36 w-64 rounded-full bg-red-300/30 blur-2xl"></div>
+      </div>
+
+      <!-- Bố cục tài khoản -->
+      <div style="display: flex; align-items: flex-start; gap: 24px; width: 100%;">
+
+        <!-- Sidebar bên trái -->
+        <aside style="width: 270px; min-width: 270px; flex-shrink: 0;"
+       class="overflow-hidden rounded-2xl border border-red-100 bg-white shadow-sm">
+
+          <!-- Thẻ thành viên -->
+          <div class="relative overflow-hidden bg-gradient-to-br from-red-50 to-red-100 px-5 py-8 text-center">
+
+            <div class="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-red-100 bg-red-50 text-3xl font-extrabold text-red-600 shadow-md">
+              ${esc(initial)}
+            </div>
+
+            <h2 class="mt-3 text-lg font-extrabold text-slate-900">
+              ${esc(user.fullName || "Khách hàng")}
+            </h2>
+
+            <p class="mt-1 text-sm font-medium text-red-700">
+              ♛ Khách hàng
+            </p>
+
+            <div class="absolute -bottom-10 -left-8 h-20 w-48 rounded-full bg-red-200/40"></div>
+            <div class="absolute -bottom-12 -right-8 h-20 w-48 rounded-full bg-red-300/30"></div>
+          </div>
+
+          <!-- Menu tài khoản -->
+          <nav class="space-y-2 p-4" aria-label="Các mục tài khoản">
+            ${tabs.map(tab => `
+              <button
+                type="button"
+                data-account-tab="${tab.id}"
+                aria-current="${state.activeTab === tab.id ? "page" : "false"}"
+                class="flex w-full items-center gap-3 rounded-xl border-l-4 px-4 py-3.5 text-left text-sm transition-all duration-200
+                ${state.activeTab === tab.id
+                  ? "border-red-600 bg-red-50 font-bold text-red-700 shadow-sm"
+                  : "border-transparent text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"}"
+              >
+                <span class="text-xl">
+                  ${tab.id === "personal" ? "♙" : tab.id === "password" ? "♙" : "⌖"}
+                </span>
+                <span>${tab.label}</span>
+                ${state.activeTab === tab.id
+                  ? '<span class="ml-auto text-red-600">›</span>'
+                  : ""}
+              </button>
+            `).join("")}
+          </nav>
+
+          <div class="mx-4 mb-4 rounded-xl bg-red-50 p-3 text-xs leading-5 text-red-700">
+            <strong>Góc tài khoản</strong>
+            <p>Hãy cập nhật thông tin để thuận tiện khi mua hàng và nhận hàng.</p>
+          </div>
+        </aside>
+
+        <!-- Nội dung bên phải -->
+        <section style="flex: 1; min-width: 0;"
+         class="rounded-2xl border border-red-100 bg-white p-4 shadow-sm sm:p-6">
+          ${state.lockMessage || panel}
+        </section>
+
       </div>
     </div>
   `;
 
-  content.querySelectorAll("[data-account-tab]").forEach((button) => {
+  content.querySelectorAll("[data-account-tab]").forEach(button => {
     button.addEventListener("click", () => {
       state.activeTab = button.dataset.accountTab;
       renderPage();
-      if (state.activeTab === "addresses" && !state.addressesLoaded)
+
+      if (state.activeTab === "addresses" && !state.addressesLoaded) {
         loadAddresses();
+      }
     });
   });
+
   document
     .getElementById("profile-retry")
     ?.addEventListener("click", loadProfile);
@@ -193,7 +273,7 @@ function renderPersonalPanel() {
             ? ""
             : `
           <div class="mt-5 flex justify-end">
-            <button type="button" id="profile-edit" class="rounded-lg border border-blue-700 px-5 py-2 text-sm font-bold text-blue-800 hover:bg-blue-50">Cập nhật</button>
+            <button type="button" id="profile-edit" class="rounded-lg bg-red-600 px-5 py-2 text-sm font-bold text-white shadow-sm hover:bg-red-700 transition">Cập nhật</button>
           </div>
         `
         }
@@ -202,8 +282,8 @@ function renderPersonalPanel() {
       ${
         state.editingProfile
           ? `
-        <section class="rounded-xl border border-blue-700 bg-white p-5 sm:p-6">
-          <h2 class="mb-4 text-base font-bold text-blue-800">Cập nhật thông tin</h2>
+        <section class="rounded-xl border border-red-700 bg-white p-5 sm:p-6">
+          <h2 class="mb-4 text-base font-bold text-red-800">Cập nhật thông tin</h2>
           <form id="profile-edit-form" novalidate>
             ${renderTextField("profile-name", "Họ và tên", draft.fullName, "text", "Họ và tên", true)}
             ${renderTextField("profile-email", "Email", draft.email, "email", "Email", true)}
@@ -213,8 +293,8 @@ function renderPersonalPanel() {
             ${renderTextField("profile-phone", "Số điện thoại", draft.phone, "tel", "10 chữ số", true)}
             <div id="profile-form-error" class="hidden mt-2 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
             <div class="mt-5 flex flex-wrap justify-end gap-3">
-              <button type="button" id="profile-cancel" class="rounded-lg border border-blue-700 px-5 py-2 text-sm font-bold text-blue-800">Hủy</button>
-              <button type="submit" id="profile-save" class="rounded-lg bg-blue-800 px-5 py-2 text-sm font-bold text-white hover:bg-blue-900">Lưu</button>
+              <button type="button" id="profile-cancel" class="rounded-lg border border-red-700 px-5 py-2 text-sm font-bold text-red-800">Hủy</button>
+              <button type="submit" id="profile-save" class="rounded-lg bg-red-800 px-5 py-2 text-sm font-bold text-white hover:bg-red-900">Lưu</button>
             </div>
           </form>
         </section>
@@ -237,7 +317,7 @@ function renderTextField(
     <div class="mb-3">
       <label for="${id}" class="mb-1 block text-sm font-semibold text-slate-800">${label}${required ? " *" : ""}</label>
       <input id="${id}" name="${id}" type="${type}" value="${escapeAttribute(value || "")}" placeholder="${placeholder}"
-        class="h-10 w-full max-w-xl rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none"
+        class="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 focus:border-red-600 focus:ring-2 focus:ring-red-100 focus:outline-none"
         ${required ? "required" : ""} autocomplete="${type !== "password" ? "off" : id.includes("new") || id.includes("confirm") ? "new-password" : "current-password"}">
       <p id="${id}-error" class="mt-1 min-h-4 text-xs text-red-600" aria-live="polite"></p>
     </div>
@@ -248,17 +328,34 @@ function renderPasswordPanel() {
   return `
     <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
       <h2 class="mb-5 text-base font-bold text-slate-900">Đổi mật khẩu</h2>
-      <form id="password-form" class="max-w-xl" novalidate>
+      <form id="password-form" class="w-full" novalidate>
         ${renderTextField("password-current", "Mật khẩu hiện tại", "", "password", "Nhập mật khẩu hiện tại", true)}
         ${renderTextField("password-new", "Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)", "", "password", "Nhập mật khẩu mới", true)}
         ${renderTextField("password-confirm", "Nhập lại mật khẩu mới", "", "password", "Nhập lại mật khẩu mới", true)}
         <p class="mb-4 text-xs text-slate-500">Mật khẩu hiện tại sai 5 lần liên tiếp sẽ khóa tạm 15 phút và đăng xuất tài khoản.</p>
         <div id="password-form-error" class="hidden mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
-        <div class="flex justify-end gap-3">
-          <button type="button" id="password-cancel" class="rounded-lg border border-blue-700 px-5 py-2 text-sm font-bold text-blue-800">Hủy</button>
-          <button type="submit" id="password-save" class="rounded-lg bg-blue-800 px-5 py-2 text-sm font-bold text-white hover:bg-blue-900">Lưu</button>
-        </div>
-      </form>
+          <div class="mt-6 flex justify-end items-center gap-2">
+
+            <button
+              type="button"
+              id="password-cancel"
+              style="width: 90px; height: 42px;"
+              class="inline-flex items-center justify-center rounded-xl bg-red-600 text-sm font-bold text-white hover:bg-red-700 transition"
+            >
+              Hủy
+            </button>
+
+            <button
+              type="submit"
+              id="password-save"
+              style="width: 90px; height: 42px;"
+              class="inline-flex items-center justify-center rounded-xl bg-red-600 text-sm font-bold text-white hover:bg-red-700 transition"
+            >
+              Lưu
+            </button>
+
+          </div>
+              </form>
     </section>
   `;
 }
@@ -276,12 +373,24 @@ function renderAddressPanel() {
 
   const draft = state.addressDraft;
   return `
-    <div class="space-y-4">
-      <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 class="text-base font-bold text-slate-900">Sổ địa chỉ</h2>
-          <button type="button" id="address-add" class="rounded-lg bg-blue-800 px-4 py-2 text-sm font-bold text-white hover:bg-blue-900">Thêm địa chỉ</button>
-        </div>
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="text-xl font-extrabold text-slate-900">
+          Sổ địa chỉ
+        </h2>
+        <p class="mt-1 text-sm text-slate-500">
+          Quản lý các địa chỉ nhận hàng của bạn
+        </p>
+      </div>
+
+      <button
+        type="button"
+        id="address-add"
+        class="rounded-xl bg-red-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-red-700 transition"
+      >
+        + Thêm địa chỉ
+      </button>
+    </div>
         ${
           state.addresses.length
             ? state.addresses
@@ -293,13 +402,13 @@ function renderAddressPanel() {
               ${
                 address.isDefault
                   ? '<span class="rounded-md border border-emerald-500 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Mặc định</span>'
-                  : `<button type="button" data-address-default="${address.addressId}" class="rounded-md border border-blue-700 px-3 py-1 text-xs font-semibold text-blue-800">Đặt làm mặc định</button>`
+                  : `<button type="button" data-address-default="${address.addressId}" class="rounded-md border border-red-700 px-3 py-1 text-xs font-semibold text-red-800">Đặt làm mặc định</button>`
               }
             </div>
             <p class="my-3 text-sm text-slate-700">${esc(address.addressDetail)}</p>
-            <div class="flex gap-2">
-              <button type="button" data-address-edit="${address.addressId}" class="rounded-md border border-blue-700 px-4 py-1.5 text-xs font-bold text-blue-800">Cập nhật</button>
-              <button type="button" data-address-delete="${address.addressId}" class="rounded-md border border-red-600 px-4 py-1.5 text-xs font-bold text-red-700">Xóa</button>
+            <div class="flex justify-end gap-2">
+              <button type="button" data-address-edit="${address.addressId}" class="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 transition">Cập nhật</button>
+              <button type="button" data-address-delete="${address.addressId}" class="rounded-lg bg-red-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 transition">Xóa</button>
             </div>
           </article>
         `,
@@ -312,15 +421,15 @@ function renderAddressPanel() {
       ${
         draft
           ? `
-        <section class="rounded-xl border border-blue-700 bg-white p-5 sm:p-6">
-          <h2 class="mb-4 text-base font-bold text-blue-800">${draft.addressId ? "Cập nhật địa chỉ" : "Thêm địa chỉ"}</h2>
+        <section class="rounded-xl border border-red-700 bg-white p-5 sm:p-6">
+          <h2 class="mb-4 text-base font-bold text-red-800">${draft.addressId ? "Cập nhật địa chỉ" : "Thêm địa chỉ"}</h2>
           <form id="address-form" novalidate>
             ${renderTextField("address-name", "Họ tên người nhận", draft.receiverName, "text", "Họ và tên", true)}
             ${renderTextField("address-phone", "Số điện thoại", draft.receiverPhone, "tel", "10 chữ số", true)}
             <div class="mb-3">
               <label for="address-detail" class="mb-1 block text-sm font-semibold text-slate-800">Địa chỉ chi tiết *</label>
               <textarea id="address-detail" rows="3" placeholder="Số nhà, đường, xã/phường, huyện, tỉnh"
-                class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-700 focus:outline-none" required>${esc(draft.addressDetail || "")}</textarea>
+                class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-700 focus:outline-none" required>${esc(draft.addressDetail || "")}</textarea>
               <p id="address-detail-error" class="mt-1 min-h-4 text-xs text-red-600" aria-live="polite"></p>
             </div>
             <label class="mb-4 flex items-center gap-2 text-sm text-slate-700">
@@ -329,9 +438,9 @@ function renderAddressPanel() {
             </label>
             ${state.addresses.length === 0 && !draft.addressId ? '<p class="mb-3 text-xs text-slate-500">Địa chỉ đầu tiên luôn được đặt làm mặc định.</p>' : ""}
             <div id="address-form-error" class="hidden mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
-            <div class="flex justify-end gap-3">
-              <button type="button" id="address-cancel" class="rounded-lg border border-blue-700 px-5 py-2 text-sm font-bold text-blue-800">Hủy</button>
-              <button type="submit" id="address-save" class="rounded-lg bg-blue-800 px-5 py-2 text-sm font-bold text-white hover:bg-blue-900">Lưu</button>
+            <div class="mt-6 flex justify-end items-center gap-4">
+              <button type="button" id="password-cancel" style="width: 110px; height: 46px; flex-shrink: 0;" class="inline-flex items-center justify-center rounded-xl bg-red-600 text-base font-bold text-white hover:bg-red-700 transition">Hủy</button>
+              <button type="submit" id="password-save" style="width: 110px; height: 46px; flex-shrink: 0;" class="inline-flex items-center justify-center rounded-xl bg-red-600 text-base font-bold text-white hover:bg-red-700 transition">Lưu</button>
             </div>
           </form>
         </section>

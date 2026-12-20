@@ -440,6 +440,7 @@ function bindUserEvents() {
                 readonly
                 disabled
                 class="w-full h-10 px-3.5 border border-slate-200 rounded-xl font-semibold bg-slate-100 text-slate-500 cursor-not-allowed select-none"
+                required
               />
             </div>
 
@@ -525,6 +526,10 @@ function bindUserEvents() {
         if (!fullName) {
           toast.warning('Vui lòng nhập họ và tên!');
           return;
+        }
+        if (!phone) {
+            toast.warning('Vui lòng nhập số điện thoại!');
+            return;
         }
         if (phone && !validatePhone(phone)) {
           toast.warning('Số điện thoại không hợp lệ (cần đúng 10 số, đầu số VN)!');
