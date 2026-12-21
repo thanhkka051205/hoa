@@ -19,6 +19,54 @@ function extractList(res) {
   return [];
 }
 
+const DASHBOARD_CACHE_KEY = "ph_admin_dashboard_stats_v1";
+const DASHBOARD_CACHE_TTL_MS = 2 * 60 * 1000;
+let isDashboardFetching = false;
+
+function readDashboardCache() {
+  try {
+    const raw = sessionStorage.getItem(DASHBOARD_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.data || typeof parsed.timestamp !== "number") {
+      return null;
+    }
+    return {
+      data: parsed.data,
+      isFresh: Date.now() - parsed.timestamp < DASHBOARD_CACHE_TTL_MS,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeDashboardCache(data) {
+  try {
+    sessionStorage.setItem(
+      DASHBOARD_CACHE_KEY,
+      JSON.stringify({ data, timestamp: Date.now() }),
+    );
+  } catch {}
+}
+
+function withTimeout(promise, ms = 6000) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error("Quá thời gian chờ máy chủ.")), ms),
+    ),
+  ]);
+}
+
+function renderDashboardSkeleton(content) {
+  content.innerHTML = `
+    <div class="p-12 flex flex-col items-center justify-center gap-3 text-sm text-slate-500">
+      <div class="w-7 h-7 border-2 border-slate-300 border-t-[#DC2626] rounded-full animate-spin"></div>
+      <span>Đang tải số liệu thống kê...</span>
+    </div>
+  `;
+}
+
 function buildStatsFromOrdersAndProducts(orders = [], products = []) {
   const validOrders = orders.filter(
     (o) => String(o?.status || "").toLowerCase() !== "cancelled",
@@ -118,7 +166,7 @@ async function fetchAllOrders() {
   const list = [...extractList(first)];
   const meta = first?.data?.meta || first?.meta || first?.data || first;
   const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
-  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 20) : 1;
+  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 5) : 1;
   if (pages > 1) {
     const rest = await Promise.allSettled(
       Array.from({ length: pages - 1 }, (_, i) =>
@@ -143,7 +191,7 @@ async function fetchAllAdminProducts() {
   const list = [...extractList(first)];
   const meta = first?.data?.meta || first?.meta || first?.data || first;
   const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
-  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 20) : 1;
+  const pages = Number.isFinite(rawPages) ? Math.min(Math.max(1, Math.floor(rawPages)), 5) : 1;
   if (pages > 1) {
     const rest = await Promise.allSettled(
       Array.from({ length: pages - 1 }, (_, i) =>
@@ -159,9 +207,11 @@ async function fetchAllAdminProducts() {
 
 async function loadRealDashboardStats() {
   const skipStatsApi = sessionStorage.getItem("ph_skip_dashboard_stats") === "1";
+  let statsFromApi = null;
+
   if (!skipStatsApi) {
     try {
-      const res = await apiClient.getDashboardStats();
+      const res = await withTimeout(apiClient.getDashboardStats(), 5000);
       const data = unwrapRestResponse ? unwrapRestResponse(res) : res;
       if (
         data &&
@@ -172,7 +222,7 @@ async function loadRealDashboardStats() {
           data.totalRevenue != null ||
           data.revenue != null)
       ) {
-        return {
+        statsFromApi = {
           revenueMonth: Number(
             data.revenueMonth ?? data.monthlyRevenue ?? data.totalRevenue ?? data.revenue ?? 0,
           ),
@@ -184,13 +234,19 @@ async function loadRealDashboardStats() {
             : [],
           topProducts: Array.isArray(data.topProducts) ? data.topProducts : [],
         };
+        if (
+          statsFromApi.categoryStats.length > 0 &&
+          statsFromApi.topProducts.length > 0
+        ) {
+          return statsFromApi;
+        }
       }
     } catch (err) {
-      if (err?.status === 404 || err?.status === 405) {
+      if (err?.status === 404 || err?.status === 405 || err?.status === 501) {
         sessionStorage.setItem("ph_skip_dashboard_stats", "1");
       } else {
         console.warn(
-          "Fallback tính dashboard từ orders/products:",
+          "Không lấy đủ số liệu nhanh từ BE, chuyển sang tính từ đơn hàng:",
           err?.message || err,
         );
       }
@@ -198,47 +254,32 @@ async function loadRealDashboardStats() {
   }
 
   const [ordersRes, productsRes] = await Promise.allSettled([
-    fetchAllOrders(),
-    fetchAllAdminProducts(),
+    withTimeout(fetchAllOrders(), 8000),
+    withTimeout(fetchAllAdminProducts(), 8000),
   ]);
 
   const orders = ordersRes.status === "fulfilled" ? ordersRes.value : [];
   const products = productsRes.status === "fulfilled" ? productsRes.value : [];
+  const computed = buildStatsFromOrdersAndProducts(orders, products);
 
-  return buildStatsFromOrdersAndProducts(orders, products);
-}
-
-export async function initDashboardPage() {
-  const allowed = mountAdminLayout("dashboard");
-  if (!allowed) return;
-
-  const content = document.getElementById("dashboard-content");
-  if (!content) return;
-
-  let stats;
-  try {
-    stats = await loadRealDashboardStats();
-  } catch (err) {
-    console.error("Lỗi tải số liệu dashboard:", err);
-    content.innerHTML = `
-      <div class="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-3 shadow-xs">
-        <p class="text-sm font-bold text-red-700">Không thể tải số liệu thống kê.</p>
-        <p class="text-xs text-slate-500">Vui lòng kiểm tra kết nối máy chủ và thử lại.</p>
-        <button
-          type="button"
-          id="btn-retry-dashboard"
-          class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
-        >
-          Thử lại
-        </button>
-      </div>
-    `;
-    document
-      .getElementById("btn-retry-dashboard")
-      ?.addEventListener("click", () => initDashboardPage());
-    return;
+  if (statsFromApi) {
+    return {
+      ...statsFromApi,
+      categoryStats:
+        statsFromApi.categoryStats.length > 0
+          ? statsFromApi.categoryStats
+          : computed.categoryStats,
+      topProducts:
+        statsFromApi.topProducts.length > 0
+          ? statsFromApi.topProducts
+          : computed.topProducts,
+    };
   }
 
+  return computed;
+}
+
+function renderDashboardContent(content, stats, { isRefreshing = false } = {}) {
   content.innerHTML = `
     <!-- Header Page -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
@@ -257,6 +298,15 @@ export async function initDashboardPage() {
           <i data-lucide="calendar" class="w-4 h-4 text-[#DC2626]"></i>
           Kỳ Báo Cáo: Năm 2026
         </span>
+        <button
+          type="button"
+          id="btn-refresh-dashboard"
+          ${isRefreshing ? "disabled" : ""}
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-200 shadow-xs cursor-pointer disabled:opacity-60"
+        >
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}"></i>
+          ${isRefreshing ? "Đang cập nhật..." : "Làm mới"}
+        </button>
       </div>
     </div>
 
@@ -396,6 +446,63 @@ export async function initDashboardPage() {
   try {
     window.lucide?.createIcons();
   } catch (_) {}
+
+  document
+    .getElementById("btn-refresh-dashboard")
+    ?.addEventListener("click", () => fetchAndRenderDashboard(content, true));
+}
+
+async function fetchAndRenderDashboard(content, forceRefresh = false) {
+  if (isDashboardFetching) return;
+
+  const cached = !forceRefresh ? readDashboardCache() : null;
+  if (cached) {
+    renderDashboardContent(content, cached.data, { isRefreshing: !cached.isFresh });
+    if (cached.isFresh) return;
+  } else {
+    renderDashboardSkeleton(content);
+  }
+
+  isDashboardFetching = true;
+  try {
+    const stats = await loadRealDashboardStats();
+    writeDashboardCache(stats);
+    renderDashboardContent(content, stats, { isRefreshing: false });
+  } catch (err) {
+    console.error("Lỗi tải số liệu dashboard:", err);
+    if (!cached) {
+      content.innerHTML = `
+        <div class="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-3 shadow-xs">
+          <p class="text-sm font-bold text-red-700">Không thể tải số liệu thống kê.</p>
+          <p class="text-xs text-slate-500">Vui lòng kiểm tra kết nối máy chủ và thử lại.</p>
+          <button
+            type="button"
+            id="btn-retry-dashboard"
+            class="px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      `;
+      document
+        .getElementById("btn-retry-dashboard")
+        ?.addEventListener("click", () => fetchAndRenderDashboard(content, true));
+    } else {
+      renderDashboardContent(content, cached.data, { isRefreshing: false });
+    }
+  } finally {
+    isDashboardFetching = false;
+  }
+}
+
+export async function initDashboardPage() {
+  const allowed = mountAdminLayout("dashboard");
+  if (!allowed) return;
+
+  const content = document.getElementById("dashboard-content");
+  if (!content) return;
+
+  await fetchAndRenderDashboard(content, false);
 }
 
 initDashboardPage();

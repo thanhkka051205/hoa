@@ -18,3 +18,11 @@ dist-ssr/
 Thumbs.db
 ~$*
 scratch/
+# Test files & folders
+tests/
+__tests__/
+*.test.js
+*.test.ts
+*.spec.js
+*.spec.ts
+coverage/

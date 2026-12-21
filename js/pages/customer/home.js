@@ -24,7 +24,7 @@ const PRICE_RANGES = [
   { id: "OVER_15M", label: "Trên 15 triệu", min: 15000000, max: Infinity },
 ];
 
-const PAGE_BATCH_SIZE = 25;
+const PAGE_BATCH_SIZE = 12;
 const CACHE_KEY = "ph_products_cache_v11";
 
 let state = {
@@ -48,6 +48,15 @@ let state = {
 };
 
 let isFetching = false;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function formatVND(amount) {
   return Number(amount || 0).toLocaleString("vi-VN") + "₫";
@@ -94,7 +103,7 @@ function mapProductFromApi(p) {
   const originalPrice = Number(
     p.originalPrice ?? p.listPrice ?? p.oldPrice ?? 0,
   );
-  const soldCount = Number(p.soldCount ?? p.totalSold ?? p.sold ?? 0);
+  const soldCount = Number(p.soldCount ?? p.totalSold ?? p.sold ?? p.soldQuantity ?? p.quantitySold ?? 0) || 0;
   const catRaw = (
     p.categoryCode ||
     p.category?.code ||
@@ -154,8 +163,14 @@ function mapProductFromApi(p) {
     stock: Number(p.stock ?? p.quantity ?? availableVariant?.stockQty ?? 0),
     warrantyMonths: Number(p.warrantyMonths ?? 12),
     specs: p.shortDescription || p.specifications || p.description || "",
-    variantSpecs: Array.from(new Set(variants.map((v) => String(v.spec || v.storage || "").trim()).filter(Boolean))),
-    variantColors: Array.from(new Set(variants.map((v) => String(v.color || "").trim()).filter(Boolean))),
+    variantSpecs: Array.from(new Set([
+      ...variants.map((v) => String(v.spec || v.storage || v.power || v.capacity || v.size || "").trim()),
+      String(p.spec || p.power || p.capacity || "").trim(),
+    ].filter(Boolean))),
+    variantColors: Array.from(new Set([
+      ...variants.map((v) => String(v.color || v.colour || "").trim()),
+      String(p.color || p.colour || "").trim(),
+    ].filter(Boolean))),
     imageUrl: normalizeImageUrl(img),
   };
 }
@@ -211,6 +226,7 @@ async function fetchProductsFromBackend(forceRefresh = false) {
         if (Array.isArray(parsed) && parsed.length > 0) {
           state.products = parsed;
           state.loading = false;
+          populateBrandOptions();
           applyFiltersAndRender();
         }
       }
@@ -273,7 +289,7 @@ function populateBrandOptions() {
     brandSelect.innerHTML = `
       <option value="ALL">Thương hiệu: Tất cả</option>
       ${uniqueBrands.map((b) => `
-        <option value="${b}">${b}</option>
+        <option value="${escapeHtml(b)}">${escapeHtml(b)}</option>
       `).join("")}
     `;
     brandSelect.value = state.brand;
@@ -284,7 +300,7 @@ function populateBrandOptions() {
     specSelect.innerHTML = `
       <option value="ALL">Công suất / Thông số: Tất cả</option>
       ${uniqueSpecs.map((s) => `
-        <option value="${s}">${s}</option>
+        <option value="${escapeHtml(s)}">${escapeHtml(s)}</option>
       `).join("")}
     `;
     specSelect.value = state.spec;
@@ -295,7 +311,7 @@ function populateBrandOptions() {
     colorSelect.innerHTML = `
       <option value="ALL">Màu sắc: Tất cả</option>
       ${uniqueColors.map((c) => `
-        <option value="${c}">${c}</option>
+        <option value="${escapeHtml(c)}">${escapeHtml(c)}</option>
       `).join("")}
     `;
     colorSelect.value = state.color;
@@ -324,7 +340,8 @@ function applyFiltersAndRender(resetBatch = true) {
       p.specs.toLowerCase().includes(kw);
     const matchSpec =
       state.spec === "ALL" ||
-      (Array.isArray(p.variantSpecs) && p.variantSpecs.includes(state.spec)) ||
+      (Array.isArray(p.variantSpecs) &&
+        p.variantSpecs.some((s) => s.toLowerCase() === state.spec.toLowerCase())) ||
       (p.specs && p.specs.toLowerCase().includes(state.spec.toLowerCase()));
     const matchColor =
       state.color === "ALL" ||
@@ -333,7 +350,9 @@ function applyFiltersAndRender(resetBatch = true) {
     return matchCat && matchBrand && matchPrice && matchKw && matchSpec && matchColor;
   });
 
-  if (state.sort === "PRICE_ASC") {
+  if (state.sort === "BEST_SELLER") {
+    list.sort((a, b) => (b.soldCount - a.soldCount) || (Number(b.id) - Number(a.id)));
+  } else if (state.sort === "PRICE_ASC") {
     list.sort((a, b) => a.price - b.price);
   } else if (state.sort === "PRICE_DESC") {
     list.sort((a, b) => b.price - a.price);
@@ -358,6 +377,7 @@ function updateActiveFilterUI() {
     const val = btn.getAttribute("data-sort-tab");
     const active =
       (val === "ALL" && state.sort === "NEWEST") ||
+      (val === "BEST_SELLER" && state.sort === "BEST_SELLER") ||
       (val === "PRICE_ASC" && state.sort === "PRICE_ASC") ||
       (val === "PRICE_DESC" && state.sort === "PRICE_DESC");
 
@@ -368,7 +388,7 @@ function updateActiveFilterUI() {
 
   const countEl = document.getElementById("ph-total-count");
   if (countEl) {
-    countEl.textContent = "";
+    countEl.textContent = `${state.filtered.length} sản phẩm`;
   }
 }
 
@@ -497,9 +517,9 @@ function renderProductsBatch() {
   if (!state.filtered.length) {
     grid.innerHTML = `
       <div style="grid-column:1/-1;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:44px 20px;text-align:center;">
-        <div style="font-size:15px;font-weight:700;color:#0f172a;margin-bottom:6px;">Không có sản phẩm nào phù hợp</div>
+        <div style="font-size:15px;font-weight:700;color:#0f172a;margin-bottom:6px;">Không tìm thấy sản phẩm phù hợp</div>
         <button type="button" id="ph-empty-reset" style="margin-top:10px;padding:8px 16px;border-radius:10px;border:none;background:#dc2626;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
-          Đặt lại bộ lọc
+          Xóa bộ lọc
         </button>
       </div>
     `;
@@ -601,6 +621,7 @@ function resetFilters() {
   if (specEl) specEl.value = "ALL";
   if (colorEl) colorEl.value = "ALL";
   if (searchEl) searchEl.value = "";
+  populateBrandOptions();
   applyFiltersAndRender(true);
 }
 
@@ -729,6 +750,9 @@ function renderHomeLayout() {
             <button type="button" data-sort-tab="ALL" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
               Mới nhất
             </button>
+            <button type="button" data-sort-tab="BEST_SELLER" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
+              Bán chạy
+            </button>
             <button type="button" data-sort-tab="PRICE_ASC" style="height:35px;padding:0 13px;border-radius:9px;border:1px solid #e2e8f0;font-size:13px;font-weight:600;cursor:pointer;">
               Giá thấp → cao
             </button>
@@ -762,6 +786,7 @@ function renderHomeLayout() {
         </div>
       </div>
 
+      <div id="ph-total-count" style="font-size:13px;color:#64748b;margin:0 0 10px 2px;"></div>
       <div id="ph-products-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;"></div>
       <div id="ph-load-more-wrap"></div>
     </div>

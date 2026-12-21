@@ -44,6 +44,10 @@ function getColorHex(colorName = "") {
   return "#e2e8f0";
 }
 
+function norm(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
 export async function initProductDetailPage() {
   mountHeader();
   mountFooter();
@@ -99,11 +103,17 @@ function renderInitialDetail() {
 
   const specs = [
     ...new Set(
-      product.variants?.map((v) => v.spec || v.storage).filter(Boolean),
+      product.variants
+        ?.map((v) => String(v.spec || v.storage || "").trim())
+        .filter(Boolean),
     ),
   ];
   const colors = [
-    ...new Set(product.variants?.map((v) => v.color).filter(Boolean)),
+    ...new Set(
+      product.variants
+        ?.map((v) => String(v.color || "").trim())
+        .filter(Boolean),
+    ),
   ];
 
   const categoryNameMap = {
@@ -412,7 +422,7 @@ function renderInitialDetail() {
               <button type="button" id="btn-qty-inc" class="w-9 h-9 flex items-center justify-center hover:bg-slate-100 text-slate-600 transition-colors cursor-pointer font-bold">+</button>
             </div>
             <span id="stock-display" class="text-xs text-slate-500 font-medium">
-              (Còn ${selectedVariant?.stockQty || 15} sản phẩm sẵn có)
+              (Còn ${selectedVariant?.stockQty ?? 0} sản phẩm sẵn có)
             </span>
           </div>
 
@@ -576,9 +586,12 @@ function patchProductUI() {
   });
 
   // 3. Cập nhật các nút phiên bản (Spec/Dung tích/Công suất)
+  const currentSpecKey = norm(selectedVariant.spec || selectedVariant.storage);
+  const currentColorKey = norm(selectedVariant.color);
+
   document.querySelectorAll(".spec-btn").forEach((btn) => {
     const sp = btn.dataset.spec;
-    const isSelected = (selectedVariant.spec || selectedVariant.storage) === sp;
+    const isSelected = currentSpecKey === norm(sp);
     if (isSelected) {
       btn.className =
         "spec-btn p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between bg-red-50/70 border-[#DC2626] text-[#DC2626] ring-1 ring-[#DC2626]";
@@ -596,16 +609,32 @@ function patchProductUI() {
     }
   });
 
-  // 4. Cập nhật các nút màu sắc
+  // 4. Cập nhật các nút màu sắc theo phiên bản đang chọn
   document.querySelectorAll(".color-btn").forEach((btn) => {
     const col = btn.dataset.color;
-    const isSelected = selectedVariant.color === col;
+    const colKey = norm(col);
+    const isSelected = currentColorKey === colKey;
+    const hasCombo = product.variants.some(
+      (v) =>
+        norm(v.spec || v.storage) === currentSpecKey &&
+        norm(v.color) === colKey,
+    );
+
     if (isSelected) {
+      btn.disabled = false;
+      btn.removeAttribute("title");
       btn.className =
         "color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-red-50 border-[#DC2626] text-[#DC2626] font-bold ring-1 ring-[#DC2626]";
-    } else {
+    } else if (hasCombo) {
+      btn.disabled = false;
+      btn.removeAttribute("title");
       btn.className =
         "color-btn px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 bg-white border-slate-200 text-slate-700 hover:bg-slate-50";
+    } else {
+      btn.disabled = true;
+      btn.title = "Phiên bản đang chọn không có màu này";
+      btn.className =
+        "color-btn px-3 py-1.5 rounded-xl border border-dashed text-xs font-semibold transition-all flex items-center gap-1.5 bg-slate-50 border-slate-200 text-slate-400 opacity-60 cursor-not-allowed";
     }
   });
 
@@ -739,16 +768,22 @@ function bindInitialEvents() {
       const btn = e.target.closest(".spec-btn");
       if (!btn) return;
 
-      const sp = btn.dataset.spec;
+      const spKey = norm(btn.dataset.spec);
+      const curColorKey = norm(selectedVariant?.color);
 
-      // Ưu tiên chọn variant cùng màu đang chọn
+      // Ưu tiên giữ màu đang chọn nếu phiên bản mới có màu đó
       let v = product.variants.find(
         (x) =>
-          (x.spec || x.storage) === sp && x.color === selectedVariant?.color,
+          norm(x.spec || x.storage) === spKey &&
+          norm(x.color) === curColorKey,
       );
 
       if (!v) {
-        v = product.variants.find((x) => (x.spec || x.storage) === sp);
+        v =
+          product.variants.find(
+            (x) => norm(x.spec || x.storage) === spKey && (x.stockQty || 0) > 0,
+          ) ||
+          product.variants.find((x) => norm(x.spec || x.storage) === spKey);
       }
 
       if (v) {
@@ -764,19 +799,17 @@ function bindInitialEvents() {
   if (colorWrap) {
     colorWrap.onclick = (e) => {
       const btn = e.target.closest(".color-btn");
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
 
-      const col = btn.dataset.color;
-      const currentSpec = selectedVariant?.spec || selectedVariant?.storage;
+      const colKey = norm(btn.dataset.color);
+      const curSpecKey = norm(selectedVariant?.spec || selectedVariant?.storage);
 
-      // Ưu tiên chọn variant cùng thông số đang chọn
-      let v = product.variants.find(
-        (x) => (x.spec || x.storage) === currentSpec && x.color === col,
+      // Chỉ đổi sang biến thể cùng phiên bản đang chọn, không tự nhảy về dung tích/công suất khác
+      const v = product.variants.find(
+        (x) =>
+          norm(x.spec || x.storage) === curSpecKey &&
+          norm(x.color) === colKey,
       );
-
-      if (!v) {
-        v = product.variants.find((x) => x.color === col);
-      }
 
       if (v) {
         selectedVariant = v;

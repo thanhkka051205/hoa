@@ -147,7 +147,6 @@ function bindEvents() {
 
   [
     "fp-email",
-    "fp-currentPassword",
     "fp-newPassword",
     "fp-confirmPassword",
   ].forEach((id) => {
@@ -165,8 +164,6 @@ function bindEvents() {
     setFormError("");
 
     const email = document.getElementById("fp-email")?.value?.trim() || "";
-    const currentPassword =
-      document.getElementById("fp-currentPassword")?.value || "";
     const newPassword = document.getElementById("fp-newPassword")?.value || "";
     const confirmPassword =
       document.getElementById("fp-confirmPassword")?.value || "";
@@ -213,15 +210,10 @@ function bindEvents() {
     try {
       await apiClient.put("/auth/forgot-password", {
         email,
-        currentPassword,
         newPassword,
         confirmPassword,
       });
-      showToast(
-        "success",
-        "Thành công",
-        "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",
-      );
+      showToast("Đổi mật khẩu thành công. Vui lòng đăng nhập lại.", "success");
       setTimeout(() => {
         window.location.href = "./login.html";
       }, 900);
@@ -260,7 +252,7 @@ function bindEvents() {
         const displayMsg =
           rawMsg || "Thông tin chưa hợp lệ. Vui lòng kiểm tra lại.";
         setFormError(displayMsg);
-        showToast("error", "Đổi mật khẩu thất bại", displayMsg);
+        showToast(displayMsg, "error");
       }
     } finally {
       if (submitBtn) {

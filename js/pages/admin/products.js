@@ -614,7 +614,7 @@ function openProductModal(editing = null) {
 
               <div
                 id="p-existing-images"
-                class="grid grid-cols-2 sm:grid-cols-5 gap-3"
+                class="flex flex-wrap gap-2"
               >
                 <p class="text-slate-400 text-xs">Đang tải ảnh...</p>
               </div>
@@ -799,30 +799,22 @@ function openProductModal(editing = null) {
 
     existingImagesContainer.innerHTML = existingProductImages
       .map(image => `
-        <div class="border border-slate-200 rounded-xl p-2">
+        <div class="relative group w-20 h-20 border border-slate-300 bg-white cursor-pointer" title="Bấm vào ảnh để thay ảnh">
           <img
             src="${esc(image.imagePath || '')}"
             alt="Ảnh sản phẩm"
-            class="w-full h-24 object-contain rounded-lg bg-slate-50"
+            data-replace-image="${image.imageId}"
+            class="w-full h-full object-contain"
           />
 
-          <div class="flex flex-col gap-1 mt-2">
-            <button
-              type="button"
-              data-replace-image="${image.imageId}"
-              class="px-2 py-1.5 rounded-lg bg-blue-50 text-blue-600 font-bold hover:bg-blue-100"
-            >
-              Thay ảnh
-            </button>
-
-            <button
-              type="button"
-              data-delete-image="${image.imageId}"
-              class="px-2 py-1.5 rounded-lg bg-red-50 text-red-600 font-bold hover:bg-red-100"
-            >
-              Xóa ảnh
-            </button>
-          </div>
+          <button
+            type="button"
+            data-delete-image="${image.imageId}"
+            title="Xóa ảnh"
+            class="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-red-600 text-white text-xs leading-none hidden group-hover:flex items-center justify-center cursor-pointer"
+          >
+            &times;
+          </button>
         </div>
       `)
       .join('');
@@ -857,8 +849,16 @@ function openProductModal(editing = null) {
   // Xử lý nút thay ảnh và xóa ảnh
   existingImagesContainer?.addEventListener('click', async event => {
 
-    // THAY ẢNH
-    const replaceButton = event.target.closest('[data-replace-image]');
+    // XÓA ẢNH (xử lý trước để không kích hoạt thay ảnh)
+    const deleteFirst = event.target.closest('[data-delete-image]');
+    if (deleteFirst) {
+      event.stopPropagation();
+    }
+
+    // THAY ẢNH (bấm trực tiếp vào ảnh)
+    const replaceButton = !deleteFirst
+      ? event.target.closest('[data-replace-image]')
+      : null;
 
     if (replaceButton) {
       const imageId = Number(replaceButton.dataset.replaceImage);
@@ -881,8 +881,7 @@ function openProductModal(editing = null) {
         }
 
         try {
-          replaceButton.disabled = true;
-          replaceButton.textContent = 'Đang thay...';
+          replaceButton.style.opacity = '0.5';
 
           await mockService.updateProductImage(imageId, {
             file: file
@@ -900,8 +899,7 @@ function openProductModal(editing = null) {
             error.message || 'Không thể thay ảnh. Vui lòng thử lại.'
           );
 
-          replaceButton.disabled = false;
-          replaceButton.textContent = 'Thay ảnh';
+          replaceButton.style.opacity = '1';
         }
       };
 
@@ -923,7 +921,6 @@ function openProductModal(editing = null) {
 
       try {
         deleteButton.disabled = true;
-        deleteButton.textContent = 'Đang xóa...';
 
         await mockService.deleteProductImage(imageId);
 
@@ -940,7 +937,6 @@ function openProductModal(editing = null) {
         );
 
         deleteButton.disabled = false;
-        deleteButton.textContent = 'Xóa ảnh';
       }
     }
   });

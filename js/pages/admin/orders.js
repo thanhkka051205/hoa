@@ -5,7 +5,8 @@
  */
 import { mountAdminLayout } from "../../components/admin/adminLayout.js";
 import { apiClient } from "../../services/apiClient.js";
-import { formatVND, formatDate } from "../../utils/format.js";
+import { formatVND, formatDate, formatDateTime } from "../../utils/format.js";
+import { normalizeSerial, isValidSerial, generateSkuSerial } from "../../utils/serial.js";
 import { esc } from "../../utils/dom.js";
 import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
@@ -439,41 +440,105 @@ function bindOrderTableEvents() {
       const order = orders.find((o) => o.id === id);
       if (!order) return;
 
+      const items = order.items || [];
+      const subtotal = items.reduce(
+        (sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 0),
+        0,
+      );
+      const discountAmount = Number(order.discountAmount ?? order.discount ?? 0) || 0;
+      const couponCode = order.couponCode || order.voucherCode || order.coupon?.code || "";
+      const isTransfer = ["VIETQR", "TRANSFER", "BANK", "CHUYEN"].some((k) =>
+        String(order.paymentMethod || "").toUpperCase().includes(k),
+      );
+      const isPaid =
+        ["PAID", "COMPLETED"].includes(String(order.paymentStatus || "").toUpperCase()) ||
+        order.paid === true;
+      const createdText = order.createdAt ? formatDateTime(order.createdAt) : "-";
+      const statusLabel = ORDER_STATUS_LABELS[order.status] || order.status;
+
       openModal({
         title: `Chi Tiết Đơn Hàng ${order.orderCode || `DH${order.id}`}`,
         bodyHtml: `
           <div class="space-y-4 text-xs">
-            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1 font-medium">
-              <p><span class="text-slate-500">Khách hàng:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || "Khách hàng")}</strong></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200 font-medium">
+              <p><span class="text-slate-500">Mã đơn:</span> <strong class="text-slate-900 font-mono">${esc(order.orderCode || `DH${order.id}`)}</strong></p>
+              <p><span class="text-slate-500">Trạng thái đơn:</span> <strong class="text-slate-900">${esc(statusLabel)}</strong></p>
+              <p><span class="text-slate-500">Ngày đặt:</span> <strong class="text-slate-900 font-mono">${esc(createdText)}</strong></p>
+              <p><span class="text-slate-500">Voucher:</span> <strong class="text-slate-900 font-mono">${couponCode ? esc(couponCode) : "Không dùng"}</strong></p>
+              <p><span class="text-slate-500">Người nhận:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || "Khách hàng")}</strong></p>
               <p><span class="text-slate-500">Số điện thoại:</span> <strong class="text-slate-900 font-mono">${esc(order.phone || order.receiverPhone || "")}</strong></p>
-              <p><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress || "Tại Showroom")}</strong></p>
-              <p><span class="text-slate-500">Hình thức thanh toán:</span> <strong class="text-slate-900">${order.paymentMethod}</strong></p>
-              <p><span class="text-slate-500">Số seri kích hoạt:</span> <strong class="text-emerald-700 font-mono">${esc(order.serialNumber || "Chưa gán")}</strong></p>
+              <p class="sm:col-span-2"><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress || "Tại Showroom")}</strong></p>
+              <p><span class="text-slate-500">Thanh toán:</span> <strong class="text-slate-900">${isTransfer ? "Chuyển khoản" : "COD"}</strong></p>
+              <p><span class="text-slate-500">Trạng thái TT:</span> <strong class="${isPaid ? "text-emerald-700" : "text-slate-700"}">${isPaid ? "Đã thanh toán" : "Chưa thanh toán"}</strong></p>
             </div>
 
-            <div class="border border-slate-200 rounded-xl divide-y divide-slate-100 p-2">
-              ${(order.items || [])
-                .map(
-                  (i) => `
-                <div class="p-2 flex justify-between items-center">
-                  <div>
-                    <p class="font-bold text-slate-800">${esc(i.productName)}</p>
-                    <p class="text-slate-400 text-[11px]">SL: ${i.quantity}</p>
-                  </div>
-                  <span class="font-mono font-bold text-slate-900">${formatVND((i.price || 0) * i.quantity)}</span>
-                </div>
-              `,
-                )
-                .join("")}
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2">Sản phẩm</th>
+                    <th class="px-3 py-2 text-center">SL</th>
+                    <th class="px-3 py-2">Số seri</th>
+                    <th class="px-3 py-2 text-right">Đơn giá</th>
+                    <th class="px-3 py-2 text-right">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${
+                    items.length
+                      ? items
+                          .map((i) => {
+                            const variantText =
+                              i.variantName ||
+                              [i.spec, i.color].filter(Boolean).join(" - ");
+                            const serialText = i.serialNo
+                              ? i.serialNo
+                              : i.trackSerial
+                                ? "Chưa gán"
+                                : "Không cần seri";
+                            const unitPrice = Number(i.price || 0);
+                            const qty = Number(i.quantity || 0);
+                            return `
+                      <tr>
+                        <td class="px-3 py-2.5">
+                          <p class="font-bold text-slate-800">${esc(i.productName || "Sản phẩm")}</p>
+                          ${variantText ? `<p class="text-[11px] text-slate-500">${esc(variantText)}</p>` : ""}
+                        </td>
+                        <td class="px-3 py-2.5 text-center font-semibold">${qty}</td>
+                        <td class="px-3 py-2.5 font-mono text-[11px] ${i.serialNo ? "text-emerald-700 font-bold" : "text-slate-500"}">${esc(serialText)}</td>
+                        <td class="px-3 py-2.5 text-right font-mono text-slate-700">${formatVND(unitPrice)}</td>
+                        <td class="px-3 py-2.5 text-right font-mono font-bold text-slate-900">${formatVND(unitPrice * qty)}</td>
+                      </tr>
+                    `;
+                          })
+                          .join("")
+                      : `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">Không có chi tiết sản phẩm.</td></tr>`
+                  }
+                </tbody>
+              </table>
             </div>
 
-            <div class="flex justify-between items-center pt-2 border-t border-slate-200 text-sm">
-              <span class="font-bold text-slate-800">Tổng thu tiền:</span>
-              <span class="font-black font-mono text-[#DC2626] text-base">${formatVND(order.totalAmount || 0)}</span>
+            <div class="space-y-1.5 pt-2 border-t border-slate-200 text-xs">
+              <div class="flex justify-between text-slate-600">
+                <span>Tạm tính:</span>
+                <span class="font-mono font-semibold">${formatVND(subtotal)}</span>
+              </div>
+              ${
+                discountAmount > 0
+                  ? `<div class="flex justify-between text-emerald-700">
+                      <span>Giảm giá${couponCode ? ` (${esc(couponCode)})` : ""}:</span>
+                      <span class="font-mono font-semibold">-${formatVND(discountAmount)}</span>
+                    </div>`
+                  : ""
+              }
+              <div class="flex justify-between items-center pt-1.5 border-t border-slate-100 text-sm">
+                <span class="font-bold text-slate-800">Tổng thu tiền:</span>
+                <span class="font-black font-mono text-[#DC2626] text-base">${formatVND(order.totalAmount || 0)}</span>
+              </div>
             </div>
           </div>
         `,
-        maxWidth: "460px",
+        maxWidth: "720px",
       });
     };
   });
@@ -492,7 +557,6 @@ async function openAssignSerialModal(orderId) {
     return;
   }
 
-  // Lấy sản phẩm cần nhập seri
   const itemsNeedSerial = (order.items || []).filter(
     (item) => item.trackSerial && !item.serialNo,
   );
@@ -502,49 +566,53 @@ async function openAssignSerialModal(orderId) {
     return;
   }
 
-  // Mở modal nhập seri bằng tay
+  const usedAuto = new Set();
+  const autoSerials = itemsNeedSerial.map((item, idx) => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const code = generateSkuSerial(item, order.id, idx);
+      if (!usedAuto.has(code)) {
+        usedAuto.add(code);
+        return code;
+      }
+    }
+    return generateSkuSerial(item, order.id, idx);
+  });
+
   const modal = openModal({
     title: `Gán Số Seri - ${esc(order.orderCode || `DH${orderId}`)}`,
 
     bodyHtml: `
       <div class="space-y-4 text-xs">
-
         <p class="text-slate-600 leading-relaxed">
-          Nhập số seri thực tế của từng sản phẩm.
-          Mỗi sản phẩm cần một số seri riêng.
+          Hệ thống đã tự tạo sẵn số seri (chữ hoa và số, 6–20 ký tự, không dấu, không khoảng trắng). Bạn có thể sửa lại nếu cần đối chiếu tem máy.
         </p>
 
         ${itemsNeedSerial
-          .map(
-            (item, index) => `
-          <div class="p-3 border border-slate-200 rounded-xl space-y-2">
-
+          .map((item, index) => {
+            const variantText = [item.spec, item.color].filter(Boolean).join(" / ");
+            return `
+          <div class="p-3 border border-slate-200 rounded-xl space-y-1.5" data-serial-row="${index}">
             <p class="font-bold text-slate-900">
               ${esc(item.productName || "Sản phẩm")}
+              <span class="font-normal text-slate-500">(${index + 1}/${itemsNeedSerial.length})</span>
             </p>
-
-            <p class="text-slate-500 text-[11px]">
-              Mã chi tiết đơn hàng: ${item.orderItemId}
-            </p>
-
-            <label class="block font-bold text-slate-700">
-              Số seri sản phẩm ${index + 1}
-            </label>
+            ${variantText ? `<p class="text-slate-500 text-[11px]">Phân loại: ${esc(variantText)}</p>` : ""}
 
             <input
               type="text"
-              class="manual-serial-input w-full h-10 px-3 border border-slate-200 rounded-xl font-mono text-xs focus:outline-none focus:ring-2 focus:ring-red-200"
+              value="${esc(autoSerials[index])}"
+              class="manual-serial-input w-full h-10 px-3 border border-emerald-500 rounded-lg font-mono text-xs uppercase focus:outline-none focus:ring-2 focus:ring-red-200"
               data-order-item-id="${item.orderItemId}"
+              data-row-index="${index}"
               placeholder="Nhập số seri..."
               maxlength="20"
               autocomplete="off"
             />
-
+            <p class="serial-field-msg text-[11px] min-h-[16px] text-emerald-600">Hợp lệ</p>
           </div>
-        `,
-          )
+        `;
+          })
           .join("")}
-
       </div>
     `,
 
@@ -562,46 +630,101 @@ async function openAssignSerialModal(orderId) {
   });
 
   const saveBtn = modal.element.querySelector("#btn-save-serial");
+  const inputs = [...modal.element.querySelectorAll(".manual-serial-input")];
+
+  function validateAllInputs(showEmptyError = false) {
+    const seen = new Map();
+    let allValid = true;
+
+    inputs.forEach((input, idx) => {
+      const normalized = normalizeSerial(input.value);
+      input.value = normalized;
+      const msgEl = modal.element.querySelector(`[data-serial-row="${idx}"] .serial-field-msg`);
+
+      const setErr = (text) => {
+        input.classList.remove("border-emerald-500", "border-slate-300");
+        input.classList.add("border-red-500");
+        if (msgEl) {
+          msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-red-600";
+          msgEl.textContent = text;
+        }
+        allValid = false;
+      };
+
+      const setOk = () => {
+        input.classList.remove("border-red-500", "border-slate-300");
+        input.classList.add("border-emerald-500");
+        if (msgEl) {
+          msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-emerald-600";
+          msgEl.textContent = "Hợp lệ";
+        }
+      };
+
+      if (!normalized) {
+        if (showEmptyError) {
+          setErr(`Vui lòng nhập số seri cho chiếc ${idx + 1}/${itemsNeedSerial.length}.`);
+        } else {
+          input.classList.remove("border-red-500", "border-emerald-500");
+          input.classList.add("border-slate-300");
+          if (msgEl) {
+            msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-slate-400";
+            msgEl.textContent = "";
+          }
+          allValid = false;
+        }
+        return;
+      }
+
+      if (!isValidSerial(normalized)) {
+        setErr("Số seri gồm 6 đến 20 ký tự chữ và số, không dấu, không khoảng trắng.");
+        return;
+      }
+
+      if (seen.has(normalized)) {
+        setErr("Số seri này đã nhập ở chiếc khác trong đơn.");
+        return;
+      }
+
+      seen.set(normalized, idx);
+      setOk();
+    });
+
+    return allValid;
+  }
+
+  inputs.forEach((input, idx) => {
+    input.addEventListener("blur", () => validateAllInputs(false));
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        validateAllInputs(false);
+        const next = inputs[idx + 1];
+        if (next) next.focus();
+      }
+    });
+  });
 
   if (!saveBtn) return;
 
   saveBtn.onclick = async () => {
-    const inputs = [...modal.element.querySelectorAll(".manual-serial-input")];
+    if (!validateAllInputs(true)) {
+      toast.warning("Vui lòng kiểm tra lại các ô số seri.");
+      return;
+    }
 
-    const assignments = inputs.map((input) => ({
+    const assignments = inputs.map((input, idx) => ({
       orderItemId: Number(input.dataset.orderItemId),
-      serialNo: input.value.trim(),
+      serialNo: normalizeSerial(input.value),
+      name: itemsNeedSerial[idx]?.productName || `Sản phẩm ${idx + 1}`,
     }));
 
-    // Kiểm tra đủ số ô nhập
-    if (assignments.length !== itemsNeedSerial.length) {
-      toast.warning("Không tìm thấy đầy đủ ô nhập seri.");
-      return;
-    }
-
-    // Kiểm tra không để trống
-    if (assignments.some((item) => !item.orderItemId || !item.serialNo)) {
-      toast.warning("Vui lòng nhập seri cho tất cả sản phẩm.");
-      return;
-    }
-
-    // Kiểm tra định dạng
-    if (
-      assignments.some((item) => !/^[a-zA-Z0-9]{6,20}$/.test(item.serialNo))
-    ) {
-      toast.warning("Seri phải có từ 6 đến 20 ký tự chữ hoặc số.");
-      return;
-    }
-
-    // Kiểm tra trùng seri trong cùng đơn
-    const serialNumbers = assignments.map((item) =>
-      item.serialNo.toUpperCase(),
+    const summary = assignments
+      .map((a, i) => `${i + 1}. ${a.name}: ${a.serialNo}`)
+      .join("\n");
+    const ok = window.confirm(
+      `Đối chiếu lại số seri trước khi lưu:\n\n${summary}\n\nNhấn OK để xác nhận lưu.`,
     );
-
-    if (new Set(serialNumbers).size !== serialNumbers.length) {
-      toast.warning("Không được nhập trùng số seri.");
-      return;
-    }
+    if (!ok) return;
 
     saveBtn.disabled = true;
     saveBtn.textContent = "Đang lưu...";
@@ -611,14 +734,11 @@ async function openAssignSerialModal(orderId) {
     try {
       for (const item of assignments) {
         await apiClient.assignSerialManually(item.orderItemId, item.serialNo);
-
         successCount++;
       }
 
       toast.success("Gán số seri thành công.");
-
       modal.close();
-
       await loadOrders();
     } catch (error) {
       console.error("Lỗi gán seri:", error);
@@ -627,7 +747,6 @@ async function openAssignSerialModal(orderId) {
         toast.error(
           `Đã gán ${successCount}/${assignments.length} sản phẩm. Hãy kiểm tra lại đơn hàng.`,
         );
-
         await loadOrders();
       } else {
         toast.error(error.message || "Không thể gán số seri.");
