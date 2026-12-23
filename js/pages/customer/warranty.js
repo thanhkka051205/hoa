@@ -4,7 +4,6 @@
 - Tái tạo 100% diện mạo và class Tailwind từ commit 1a9e3c2
  */
 import { mountHeader } from "../../components/shared/header.js";
-import { mountFooter } from "../../components/shared/footer.js";
 import { apiClient } from "../../services/apiClient.js";
 import { toWarranty } from "../../services/adapters.js";
 import { formatDate } from "../../utils/format.js";
@@ -30,7 +29,6 @@ function unwrapWarrantyList(res) {
 
 export function initWarrantyPage() {
   mountHeader();
-  mountFooter();
 
   const container = document.getElementById("warranty-lookup-container");
   if (!container) return;

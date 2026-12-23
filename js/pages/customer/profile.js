@@ -1,5 +1,4 @@
 import { renderHeader } from "../../components/shared/header.js";
-import { renderFooter } from "../../components/shared/footer.js";
 import { requireCustomer } from "../../guards/roleGuard.js";
 import { authStore } from "../../stores/authStore.js";
 import { apiClient } from "../../services/apiClient.js";
@@ -27,6 +26,9 @@ const tabs = [
   { id: "password", label: "Đổi mật khẩu" },
   { id: "addresses", label: "Sổ địa chỉ" },
 ];
+
+const EYE_OPEN_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>`;
+const EYE_OFF_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>`;
 
 function unwrapResponse(response) {
   if (!response || typeof response !== "object") return response;
@@ -139,10 +141,6 @@ function renderPage() {
           <h1 class="border-l-4 border-red-600 pl-4 text-2xl font-extrabold text-slate-900 sm:text-3xl">
             Tài khoản của tôi
           </h1>
-
-          <p class="mt-2 pl-5 text-sm text-slate-500">
-            Quản lý thông tin và bảo mật tài khoản của bạn
-          </p>
         </div>
 
         <div class="pointer-events-none absolute -right-5 -top-8 h-40 w-40 rounded-full bg-red-200/40 blur-2xl"></div>
@@ -168,7 +166,7 @@ function renderPage() {
             </h2>
 
             <p class="mt-1 text-sm font-medium text-red-700">
-              ♛ Khách hàng
+              Khách hàng
             </p>
 
             <div class="absolute -bottom-10 -left-8 h-20 w-48 rounded-full bg-red-200/40"></div>
@@ -188,7 +186,7 @@ function renderPage() {
                   : "border-transparent text-slate-700 hover:border-red-300 hover:bg-red-50 hover:text-red-700"}"
               >
                 <span class="text-xl">
-                  ${tab.id === "personal" ? "♙" : tab.id === "password" ? "♙" : "⌖"}
+                  ${tab.id === "personal" ? "" : tab.id === "password" ? "" : ""}
                 </span>
                 <span>${tab.label}</span>
                 ${state.activeTab === tab.id
@@ -197,11 +195,6 @@ function renderPage() {
               </button>
             `).join("")}
           </nav>
-
-          <div class="mx-4 mb-4 rounded-xl bg-red-50 p-3 text-xs leading-5 text-red-700">
-            <strong>Góc tài khoản</strong>
-            <p>Hãy cập nhật thông tin để thuận tiện khi mua hàng và nhận hàng.</p>
-          </div>
         </aside>
 
         <!-- Nội dung bên phải -->
@@ -213,6 +206,32 @@ function renderPage() {
       </div>
     </div>
   `;
+   content.querySelectorAll("[data-toggle-password]").forEach(button => {
+    button.addEventListener("click", () => {
+      const inputId = button.dataset.togglePassword;
+      const input = document.getElementById(inputId);
+
+      if (!input) return;
+
+      const isHidden = input.type === "password";
+
+      input.type = isHidden ? "text" : "password";
+
+      button.innerHTML = isHidden
+        ? EYE_OFF_SVG
+        : EYE_OPEN_SVG;
+
+      button.setAttribute(
+        "aria-label",
+        isHidden ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+      );
+
+      button.setAttribute(
+        "title",
+        isHidden ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+      );
+    });
+  });
 
   content.querySelectorAll("[data-account-tab]").forEach(button => {
     button.addEventListener("click", () => {
@@ -292,9 +311,22 @@ function renderPersonalPanel() {
             </div>
             ${renderTextField("profile-phone", "Số điện thoại", draft.phone, "tel", "10 chữ số", true)}
             <div id="profile-form-error" class="hidden mt-2 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
-            <div class="mt-5 flex flex-wrap justify-end gap-3">
-              <button type="button" id="profile-cancel" class="rounded-lg border border-red-700 px-5 py-2 text-sm font-bold text-red-800">Hủy</button>
-              <button type="submit" id="profile-save" class="rounded-lg bg-red-800 px-5 py-2 text-sm font-bold text-white hover:bg-red-900">Lưu</button>
+            <div class="mt-5 flex justify-end gap-3">
+              <button
+                type="button"
+                id="profile-cancel"
+                class="inline-flex items-center justify-center rounded-xl bg-red-600 px-6 py-3 text-sm font-bold text-white hover:bg-red-700 transition"
+              >
+                Hủy
+              </button>
+
+              <button
+                type="submit"
+                id="profile-save"
+                class="inline-flex items-center justify-center rounded-xl bg-red-600 px-6 py-3 text-sm font-bold text-white hover:bg-red-700 transition"
+              >
+                Lưu
+              </button>
             </div>
           </form>
         </section>
@@ -313,13 +345,46 @@ function renderTextField(
   placeholder,
   required = false,
 ) {
+  const isPassword = type === "password";
+
   return `
     <div class="mb-3">
-      <label for="${id}" class="mb-1 block text-sm font-semibold text-slate-800">${label}${required ? " *" : ""}</label>
-      <input id="${id}" name="${id}" type="${type}" value="${escapeAttribute(value || "")}" placeholder="${placeholder}"
-        class="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 text-sm text-slate-900 focus:border-red-600 focus:ring-2 focus:ring-red-100 focus:outline-none"
-        ${required ? "required" : ""} autocomplete="${type !== "password" ? "off" : id.includes("new") || id.includes("confirm") ? "new-password" : "current-password"}">
-      <p id="${id}-error" class="mt-1 min-h-4 text-xs text-red-600" aria-live="polite"></p>
+      <label for="${id}" class="mb-1 block text-sm font-semibold text-slate-800">
+        ${label}${required ? ' <span class="text-red-600">*</span>' : ""}
+      </label>
+
+      <div class="relative">
+        <input
+          id="${id}"
+          name="${id}"
+          type="${type}"
+          value="${escapeAttribute(value || "")}"
+          placeholder="${placeholder}"
+          class="h-12 w-full rounded-xl border border-slate-200 bg-white px-4 ${isPassword ? "pr-12" : ""} text-sm text-slate-900 focus:border-slate-200 focus:ring-0 focus:outline-none"
+          ${required ? "required" : ""}
+          autocomplete="${type !== "password" ? "off" : id.includes("new") || id.includes("confirm") ? "new-password" : "current-password"}"
+        >
+
+        ${
+          isPassword
+            ? `
+              <button
+                type="button"
+                data-toggle-password="${id}"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-500"
+                aria-label="Hiện mật khẩu"
+                title="Hiện mật khẩu"
+              >
+                ${EYE_OPEN_SVG}
+              </button>
+            `
+            : ""
+        }
+      </div>
+
+      <p id="${id}-error"
+        class="mt-1 min-h-4 text-xs text-red-600"
+        aria-live="polite"></p>
     </div>
   `;
 }
@@ -330,9 +395,9 @@ function renderPasswordPanel() {
       <h2 class="mb-5 text-base font-bold text-slate-900">Đổi mật khẩu</h2>
       <form id="password-form" class="w-full" novalidate>
         ${renderTextField("password-current", "Mật khẩu hiện tại", "", "password", "Nhập mật khẩu hiện tại", true)}
-        ${renderTextField("password-new", "Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ và số)", "", "password", "Nhập mật khẩu mới", true)}
+        ${renderTextField("password-new", "Mật khẩu mới", "", "password", "Nhập mật khẩu mới", true)}
         ${renderTextField("password-confirm", "Nhập lại mật khẩu mới", "", "password", "Nhập lại mật khẩu mới", true)}
-        <p class="mb-4 text-xs text-slate-500">Mật khẩu hiện tại sai 5 lần liên tiếp sẽ khóa tạm 15 phút và đăng xuất tài khoản.</p>
+        <p class="mb-4 text-xs text-slate-500">Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.</p>
         <div id="password-form-error" class="hidden mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
           <div class="mt-6 flex justify-end items-center gap-2">
 
@@ -427,7 +492,9 @@ function renderAddressPanel() {
             ${renderTextField("address-name", "Họ tên người nhận", draft.receiverName, "text", "Họ và tên", true)}
             ${renderTextField("address-phone", "Số điện thoại", draft.receiverPhone, "tel", "10 chữ số", true)}
             <div class="mb-3">
-              <label for="address-detail" class="mb-1 block text-sm font-semibold text-slate-800">Địa chỉ chi tiết *</label>
+              <label for="address-detail" class="mb-1 block text-sm font-semibold text-slate-800">
+                Địa chỉ chi tiết <span class="text-red-600">*</span>
+              </label>
               <textarea id="address-detail" rows="3" placeholder="Số nhà, đường, xã/phường, huyện, tỉnh"
                 class="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-red-700 focus:outline-none" required>${esc(draft.addressDetail || "")}</textarea>
               <p id="address-detail-error" class="mt-1 min-h-4 text-xs text-red-600" aria-live="polite"></p>
@@ -439,8 +506,23 @@ function renderAddressPanel() {
             ${state.addresses.length === 0 && !draft.addressId ? '<p class="mb-3 text-xs text-slate-500">Địa chỉ đầu tiên luôn được đặt làm mặc định.</p>' : ""}
             <div id="address-form-error" class="hidden mb-3 rounded-md bg-red-50 p-2 text-sm text-red-700" role="alert"></div>
             <div class="mt-6 flex justify-end items-center gap-4">
-              <button type="button" id="password-cancel" style="width: 110px; height: 46px; flex-shrink: 0;" class="inline-flex items-center justify-center rounded-xl bg-red-600 text-base font-bold text-white hover:bg-red-700 transition">Hủy</button>
-              <button type="submit" id="password-save" style="width: 110px; height: 46px; flex-shrink: 0;" class="inline-flex items-center justify-center rounded-xl bg-red-600 text-base font-bold text-white hover:bg-red-700 transition">Lưu</button>
+              <button
+                type="button"
+                id="address-cancel"
+                style="width: 110px; height: 46px; flex-shrink: 0;"
+                class="inline-flex items-center justify-center rounded-xl bg-slate-100 text-base font-bold text-slate-700 hover:bg-slate-200 transition"
+              >
+                Hủy
+              </button>
+
+              <button
+                type="submit"
+                id="address-save"
+                style="width: 110px; height: 46px; flex-shrink: 0;"
+                class="inline-flex items-center justify-center rounded-xl bg-red-600 text-base font-bold text-white hover:bg-red-700 transition"
+              >
+                Lưu
+              </button>
             </div>
           </form>
         </section>
@@ -454,12 +536,32 @@ function renderAddressPanel() {
 function setFieldError(id, message) {
   const input = document.getElementById(id);
   const error = document.getElementById(`${id}-error`);
-  if (error) error.textContent = message || "";
-  if (input) input.setAttribute("aria-invalid", message ? "true" : "false");
+
+  if (error) {
+    error.textContent = message || "";
+  }
+
+  if (input) {
+    if (message) {
+      input.style.setProperty("border", "2px solid #dc2626", "important");
+      input.style.setProperty("outline", "none", "important");
+    } else {
+      input.style.removeProperty("border");
+      input.style.removeProperty("outline");
+    }
+
+    input.setAttribute("aria-invalid", message ? "true" : "false");
+  }
 }
 
 function validateTenDigitPhone(value) {
   return /^\d{10}$/.test(value);
+}
+
+function validateEmail(value) {
+  const email = value.trim();
+
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 function bindProfileEvents() {
@@ -535,11 +637,20 @@ function bindProfileEvents() {
     if (!fullName) {
       setFieldError("profile-name", "Vui lòng nhập họ và tên.");
       valid = false;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setFieldError("profile-email", "Email không hợp lệ.");
+    } else if (!/^[\p{L}\s]+$/u.test(fullName)) {
+      setFieldError(
+        "profile-name",
+        "Họ và tên không được chứa số hoặc ký tự đặc biệt."
+      );
       valid = false;
     }
+    if (!validateEmail(email)) {
+    setFieldError(
+      "profile-email",
+      "Email không đúng định dạng."
+    );
+    valid = false;
+  }
     if (!validateTenDigitPhone(phone)) {
       setFieldError("profile-phone", "Số điện thoại phải gồm đúng 10 chữ số.");
       valid = false;
@@ -619,6 +730,31 @@ function syncEmailPasswordField() {
       "Nhập mật khẩu hiện tại",
       true,
     );
+    const toggleButton = host.querySelector("[data-toggle-password]");
+
+    toggleButton?.addEventListener("click", () => {
+      const input = document.getElementById("profile-current-password");
+
+      if (!input) return;
+
+      const isHidden = input.type === "password";
+
+      input.type = isHidden ? "text" : "password";
+
+      toggleButton.innerHTML = isHidden
+        ? EYE_OFF_SVG
+        : EYE_OPEN_SVG;
+
+      toggleButton.setAttribute(
+        "aria-label",
+        isHidden ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+      );
+
+      toggleButton.setAttribute(
+        "title",
+        isHidden ? "Ẩn mật khẩu" : "Hiện mật khẩu"
+      );
+    });
     document
       .getElementById("profile-current-password")
       .addEventListener("input", (event) => {
@@ -666,12 +802,15 @@ function bindPasswordEvents() {
     }
     if (
       newPassword.length < 8 ||
-      !/\p{L}/u.test(newPassword) ||
-      !/\d/.test(newPassword)
+      newPassword.length > 100 ||
+      !/[A-Z]/.test(newPassword) ||
+      !/[a-z]/.test(newPassword) ||
+      !/[0-9]/.test(newPassword) ||
+      !/[^A-Za-z0-9]/.test(newPassword)
     ) {
       setFieldError(
         "password-new",
-        "Mật khẩu cần ít nhất 8 ký tự, gồm chữ và số.",
+        "Mật khẩu phải có ít nhất 8 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.",
       );
       valid = false;
     } else if (newPassword === currentPassword) {
@@ -697,7 +836,17 @@ function bindPasswordEvents() {
         confirmNewPassword,
       });
       form.reset();
-      toast.success("Đổi mật khẩu thành công");
+
+      toast.success(
+        "Đổi mật khẩu thành công. Vui lòng đăng nhập lại bằng mật khẩu mới."
+      );
+
+      authStore.logoutClient();
+      renderHeader();
+
+      window.setTimeout(() => {
+        window.location.replace("/login.html");
+      }, 1800);
     } catch (error) {
       if (error?.status === 423) {
         state.lockMessage = `
@@ -825,6 +974,12 @@ function bindAddressEvents() {
     if (!addressDetail) {
       setFieldError("address-detail", "Vui lòng nhập địa chỉ chi tiết.");
       valid = false;
+    } else if (addressDetail.length > 255) {
+      setFieldError(
+        "address-detail",
+        "Địa chỉ chi tiết không được vượt quá 255 ký tự.",
+      );
+      valid = false;
     }
     if (!valid) return;
 
@@ -855,7 +1010,6 @@ function bindAddressEvents() {
 
 if (requireCustomer()) {
   renderHeader();
-  renderFooter();
   renderPage();
   loadProfile();
 }
