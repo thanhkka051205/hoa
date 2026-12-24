@@ -2,6 +2,15 @@
  * Bảo vệ route và phân quyền Client vs Admin (DEC-001, UI-09)
  */
 import { authStore } from '../stores/authStore.js';
+import { isMustChangePassword } from '../utils/passwordReset.js';
+
+function enforcePasswordChangeIfRequired(user) {
+  if (user && isMustChangePassword(user.email, user)) {
+    window.location.replace('/forgot-password.html?mode=change-password');
+    return true;
+  }
+  return false;
+}
 
 /**
  * Yêu cầu quyền Quản trị (ADMIN hoặc STAFF) để vào trang quản trị
@@ -13,13 +22,17 @@ export function requireAdmin() {
     window.location.replace('/login.html');
     return false;
   }
+  if (enforcePasswordChangeIfRequired(user)) return false;
   return true;
 }
 
 export function requireStaff() {
   const user = authStore.getUser();
   const role = String(user?.role || '').toUpperCase().replace(/^ROLE_/, '');
-  if (role === 'STAFF') return true;
+  if (role === 'STAFF') {
+    if (enforcePasswordChangeIfRequired(user)) return false;
+    return true;
+  }
 
   if (role === 'ADMIN') {
     window.location.replace('/admin/index.html');
@@ -39,5 +52,6 @@ export function requireCustomer() {
     window.location.replace('/login.html?redirect=' + encodeURIComponent(window.location.pathname + window.location.search));
     return false;
   }
+  if (enforcePasswordChangeIfRequired(user)) return false;
   return true;
 }

@@ -59,7 +59,7 @@ async function request(
     url = `${rootBase}${endpoint}`;
   }
   const controller = new AbortController();
-  const timeoutMs = Number(API_CONFIG.TIMEOUT_MS) || 15000;
+  const timeoutMs = Number(API_CONFIG.TIMEOUT_MS) || 30000;
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
   const options = {
@@ -156,6 +156,14 @@ export const apiClient = {
       requireAuth: false,
     });
     return toUser(res);
+  },
+
+  async forgotPassword({ email, newPassword, confirmPassword }) {
+    return await request("/auth/forgot-password", {
+      method: "PUT",
+      body: { email, newPassword, confirmPassword },
+      requireAuth: false,
+    });
   },
 
   logout(scope = "client") {

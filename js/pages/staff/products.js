@@ -100,6 +100,24 @@ function renderShell() {
   if (!main) return;
 
   main.innerHTML = `
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div>
+        <h2 class="text-base sm:text-lg font-black text-slate-900 tracking-tight flex items-center gap-2">
+          <i data-lucide="box" class="w-5 h-5 text-[#DC2626]"></i>
+          <span>Danh sách sản phẩm & tồn kho</span>
+        </h2>
+        <p class="text-xs text-slate-500 mt-0.5">Quản lý thông tin sản phẩm, giá bán và số lượng tồn kho</p>
+      </div>
+      <button
+        type="button"
+        id="staff-prod-add"
+        class="h-10 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap shadow-xs"
+      >
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span>Thêm sản phẩm mới</span>
+      </button>
+    </div>
+
     <div id="staff-prod-search-wrap">
       ${renderSearchBar({
         prefix: "staff-prod",
@@ -120,20 +138,9 @@ function renderShell() {
       })}
     </div>
 
-    <div class="flex items-center justify-end">
-      <button
-        type="button"
-        id="staff-prod-add"
-        class="h-10 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
-      >
-        <i data-lucide="plus" class="w-4 h-4"></i>
-        <span>Thêm sản phẩm mới</span>
-      </button>
-    </div>
-
     <div class="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
       <div id="staff-products-table-wrap" class="overflow-x-auto">
-        <div class="py-12 text-center text-sm text-slate-400">Đang tải sản phẩm...</div>
+        <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách sản phẩm...</span></div>
       </div>
     </div>
   `;
@@ -734,7 +741,7 @@ async function loadCategories() {
 async function loadProducts() {
   const wrap = document.getElementById("staff-products-table-wrap");
   if (wrap) {
-    wrap.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">Đang tải danh sách sản phẩm...</div>`;
+    wrap.innerHTML = `<div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách sản phẩm...</span></div>`;
   }
 
   try {

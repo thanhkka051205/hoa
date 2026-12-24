@@ -9,9 +9,15 @@ import { formatVND, formatDate } from "../../utils/format.js";
 import { esc } from "../../utils/dom.js";
 import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
+import {
+  renderSearchBar,
+  bindSearchBar,
+} from "../../components/shared/searchBar.js";
 
 let coupons = [];
 let loadError = "";
+let searchKeyword = "";
+let filterStatus = "";
 
 function dateTimeLocalValue(value) {
   return value ? String(value).slice(0, 19) : "";
@@ -48,6 +54,12 @@ export async function initAdminCouponsPage() {
 }
 
 async function loadCoupons() {
+  const content = document.getElementById("coupons-content");
+  if (content && coupons.length === 0) {
+    content.innerHTML = `
+      <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách voucher...</span></div>
+    `;
+  }
   try {
     const res = await apiClient.getCoupons({ current: 1, pageSize: 25 });
     const list = unwrapList(res);
@@ -88,21 +100,17 @@ function renderCouponsTable() {
       </button>
     </div>
 
-    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
-      <label class="relative block w-full sm:max-w-md">
-        <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-        <input
-          type="search"
-          id="coupon-search"
-          aria-label="Tìm mã voucher"
-          placeholder="Tìm theo mã, loại giảm giá hoặc trạng thái..."
-          class="w-full h-10 pl-9 pr-3 border border-slate-200 rounded-xl text-sm outline-hidden focus:border-[#DC2626] focus:ring-2 focus:ring-red-100"
-        />
-      </label>
-      <span id="coupon-search-count" class="text-xs text-slate-500">
-        Hiển thị ${coupons.length} / ${coupons.length} mã
-      </span>
-    </div>
+    ${renderSearchBar({
+      prefix: "admin-coupon",
+      searchValue: searchKeyword,
+      placeholder: "Tìm theo mã voucher, loại giảm giá...",
+      selectPlaceholder: "Tất cả trạng thái",
+      selectValue: filterStatus,
+      selectOptions: [
+        { value: "ACTIVE", label: "Đang kích hoạt" },
+        { value: "INACTIVE", label: "Đã khóa" },
+      ],
+    })}
 
     <!-- Bảng danh sách voucher -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -135,7 +143,7 @@ function renderCouponsTable() {
                       const active = c.isActive ?? Boolean(c.status);
 
                       return `
-              <tr data-coupon-row class="hover:bg-slate-50/60 transition-colors ${!active ? "opacity-75 bg-slate-50/40" : ""}">
+              <tr data-coupon-row data-coupon-status="${active ? "ACTIVE" : "INACTIVE"}" class="hover:bg-slate-50/60 transition-colors ${!active ? "opacity-75 bg-slate-50/40" : ""}">
                 <td class="p-3.5">
                   <span class="px-2.5 py-1 rounded-lg bg-red-50 text-[#DC2626] font-mono font-black border border-red-200 text-xs">
                     ${esc(c.code)}
@@ -223,15 +231,14 @@ function renderCouponsTable() {
 }
 
 function filterCouponRows() {
-  const query = document
-    .getElementById("coupon-search")
-    ?.value?.trim()
-    .toLocaleLowerCase();
+  const query = searchKeyword.trim().toLocaleLowerCase();
   const rows = [...document.querySelectorAll("[data-coupon-row]")];
   let visibleCount = 0;
 
   rows.forEach((row) => {
-    const matches = !query || row.textContent.toLocaleLowerCase().includes(query);
+    const matchKw = !query || row.textContent.toLocaleLowerCase().includes(query);
+    const matchStatus = !filterStatus || row.dataset.couponStatus === filterStatus;
+    const matches = matchKw && matchStatus;
     row.hidden = !matches;
     if (matches) visibleCount += 1;
   });
@@ -241,17 +248,23 @@ function filterCouponRows() {
 
   const count = document.getElementById("coupon-count");
   if (count) count.textContent = String(visibleCount);
-
-  const summary = document.getElementById("coupon-search-count");
-  if (summary) {
-    summary.textContent = `Hiển thị ${visibleCount} / ${coupons.length} mã`;
-  }
 }
 
 function bindCouponEvents() {
-  document
-    .getElementById("coupon-search")
-    ?.addEventListener("input", filterCouponRows);
+  bindSearchBar({
+    prefix: "admin-coupon",
+    onSearch: ({ keyword, selectValue }) => {
+      searchKeyword = keyword;
+      filterStatus = selectValue || "";
+      filterCouponRows();
+    },
+    onReset: () => {
+      searchKeyword = "";
+      filterStatus = "";
+      filterCouponRows();
+    },
+  });
+  filterCouponRows();
 
   // 1. Sự kiện Tạo Voucher Mới
   document.getElementById("btn-add-coupon")?.addEventListener("click", () => {

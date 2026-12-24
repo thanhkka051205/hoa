@@ -10,6 +10,10 @@ import { normalizeSerial, isValidSerial, generateSkuSerial } from "../../utils/s
 import { esc } from "../../utils/dom.js";
 import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
+import {
+  renderSearchBar,
+  bindSearchBar,
+} from "../../components/shared/searchBar.js";
 
 let allOrders = [];
 let orders = [];
@@ -17,6 +21,8 @@ let currentPage = 1;
 const pageSize = 12;
 let totalOrders = 0;
 let totalPages = 1;
+let filterStatus = "ALL";
+let searchKeyword = "";
 
 const ORDER_STATUS_LABELS = {
   PENDING: "Chờ xác nhận",
@@ -71,46 +77,100 @@ function extractOrderList(response) {
   if (Array.isArray(response)) return response;
   if (Array.isArray(response.content)) return response.content;
   if (Array.isArray(response.result)) return response.result;
+  if (Array.isArray(response.items)) return response.items;
   if (response.data) {
     if (Array.isArray(response.data)) return response.data;
     if (Array.isArray(response.data.content)) return response.data.content;
     if (Array.isArray(response.data.result)) return response.data.result;
+    if (Array.isArray(response.data.items)) return response.data.items;
   }
   return [];
 }
 
 function mapOrderDto(o) {
+  const rawItems = Array.isArray(o.items)
+    ? o.items
+    : Array.isArray(o.orderItems)
+      ? o.orderItems
+      : Array.isArray(o.orderDetails)
+        ? o.orderDetails
+        : [];
+  const items = rawItems.map((item) => ({
+    ...item,
+    orderItemId: item.orderItemId ?? item.orderDetailId ?? item.id,
+    price: Number(item.unitPrice ?? item.price ?? 0),
+    trackSerial: item.trackSerial === true,
+    serialNo: item.serialNo || item.serialNumber || "",
+  }));
+
   return {
     ...o,
     id: o.orderId ?? o.id,
     orderCode: o.orderCode || "",
-    status: String(o.status || "pending").toUpperCase(),
-    customerName: o.receiverName || "Khách hàng",
-    phone: o.receiverPhone || "",
-    address: o.shipAddress || "",
-    serialNumber: (o.items || [])
+    status: String(o.status || "PENDING").trim().toUpperCase(),
+    customerName: o.receiverName || o.customerName || "Khách hàng",
+    phone: o.receiverPhone || o.phone || "",
+    address: o.shipAddress || o.shippingAddress || o.address || "",
+    serialNumber: items
       .map((item) => item.serialNo)
       .filter(Boolean)
       .join(", "),
-    items: (o.items || []).map((item) => ({
-      ...item,
-      price: Number(item.unitPrice ?? item.price ?? 0),
-      trackSerial: item.trackSerial === true,
-      serialNo: item.serialNo || "",
-    })),
+    items,
   };
 }
 
+function getFilteredOrders() {
+  const kw = searchKeyword.trim().toLowerCase();
+  return allOrders.filter((order) => {
+    const status = String(order.status || "PENDING").trim().toUpperCase();
+    if (filterStatus !== "ALL" && status !== filterStatus) return false;
+    if (!kw) return true;
+    const hay = [
+      order.orderCode || `DH${order.id ?? ""}`,
+      order.customerName,
+      order.receiverName,
+      order.phone,
+      order.receiverPhone,
+      order.address,
+      order.shipAddress,
+      order.shippingAddress,
+      order.serialNumber,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return hay.includes(kw);
+  });
+}
+
 function applyOrdersPagination() {
-  totalOrders = allOrders.length;
+  const filtered = getFilteredOrders();
+  totalOrders = filtered.length;
   totalPages = Math.max(1, Math.ceil(totalOrders / pageSize));
   if (currentPage > totalPages) currentPage = totalPages;
   if (currentPage < 1) currentPage = 1;
   const start = (currentPage - 1) * pageSize;
-  orders = allOrders.slice(start, start + pageSize);
+  orders = filtered.slice(start, start + pageSize);
+}
+
+function setOrderRowLoading(orderId, loading) {
+  const row = document.querySelector(
+    `tr[data-order-row="${CSS.escape(String(orderId))}"]`,
+  );
+  if (!row) return;
+  row.classList.toggle("opacity-50", loading);
+  row.classList.toggle("pointer-events-none", loading);
 }
 
 async function loadOrders() {
+  const content = document.getElementById("orders-content");
+  if (content && allOrders.length === 0) {
+    content.innerHTML = `
+      <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách đơn hàng...</span></div>
+    `;
+    window.lucide?.createIcons();
+  }
+
   try {
     const first = await apiClient.getOrders({
       current: 1,
@@ -148,7 +208,28 @@ async function loadOrders() {
     renderOrdersTable();
   } catch (error) {
     console.error("Lỗi tải danh sách đơn hàng:", error);
-    toast.error("Không thể tải danh sách đơn hàng.");
+    if (error?.status === 401) {
+      window.location.replace("/login.html");
+      return;
+    }
+    const msg =
+      error?.status === 403
+        ? "Không có quyền truy cập"
+        : error?.message || "Không thể tải danh sách đơn hàng.";
+    toast.error(msg);
+    if (content) {
+      content.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
+          <p class="text-sm font-bold text-red-600">${esc(msg)}</p>
+          <button type="button" id="admin-order-retry" class="mt-3 px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer">
+            Thử lại
+          </button>
+        </div>
+      `;
+      document
+        .getElementById("admin-order-retry")
+        ?.addEventListener("click", loadOrders);
+    }
   }
 }
 
@@ -193,6 +274,22 @@ function renderOrdersTable() {
       </div>
     </div>
 
+    <!-- Thanh tìm kiếm & lọc trạng thái (dùng chung với trang nhân viên) -->
+    ${renderSearchBar({
+      prefix: "admin-order",
+      searchValue: searchKeyword,
+      placeholder: "Tìm theo mã đơn, tên khách, số điện thoại...",
+      selectPlaceholder: "Tất cả trạng thái",
+      selectValue: filterStatus === "ALL" ? "" : filterStatus,
+      selectOptions: [
+        { value: "PENDING", label: "Chờ xác nhận" },
+        { value: "CONFIRMED", label: "Đã xác nhận" },
+        { value: "SHIPPING", label: "Đang giao & lắp" },
+        { value: "COMPLETED", label: "Đã hoàn tất" },
+        { value: "CANCELLED", label: "Đã hủy" },
+      ],
+    })}
+
     <!-- Bảng danh sách đơn hàng -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
       <div class="overflow-x-auto">
@@ -211,12 +308,17 @@ function renderOrdersTable() {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${orders
+            ${orders.length === 0
+              ? `<tr><td colspan="9" class="p-12 text-center text-slate-400">
+                  <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2"></i>
+                  <p class="text-sm font-semibold">Không có đơn hàng phù hợp.</p>
+                </td></tr>`
+              : orders
               .map((o, idx) => {
                 const stt = (currentPage - 1) * pageSize + idx + 1;
                 const meta = statusMeta[o.status] || statusMeta.PENDING;
                 return `
-                <tr class="hover:bg-slate-50/60 transition-colors">
+                <tr data-order-row="${esc(o.id)}" class="hover:bg-slate-50/60 transition-opacity">
                   <td class="p-3.5 text-center font-mono text-[11px] font-semibold text-slate-500">${stt}</td>
                   <td class="p-3.5 font-mono font-bold text-[#DC2626]">
                     ${esc(o.orderCode || `DH${o.id}`)}
@@ -367,6 +469,24 @@ function renderOrdersTable() {
 }
 
 function bindOrderTableEvents() {
+  bindSearchBar({
+    prefix: "admin-order",
+    onSearch: ({ keyword, selectValue }) => {
+      searchKeyword = keyword;
+      filterStatus = selectValue || "ALL";
+      currentPage = 1;
+      applyOrdersPagination();
+      renderOrdersTable();
+    },
+    onReset: () => {
+      searchKeyword = "";
+      filterStatus = "ALL";
+      currentPage = 1;
+      applyOrdersPagination();
+      renderOrdersTable();
+    },
+  });
+
   document.getElementById("btn-orders-prev")?.addEventListener("click", () => {
     if (currentPage > 1) {
       currentPage--;
@@ -388,7 +508,7 @@ function bindOrderTableEvents() {
       const id = Number(sel.dataset.id);
       const newStatus = sel.value;
 
-      const order = orders.find((o) => Number(o.id) === id);
+      const order = allOrders.find((o) => Number(o.id) === id);
       const oldStatus = order?.status || "PENDING";
 
       if (newStatus === oldStatus) return;
@@ -401,15 +521,24 @@ function bindOrderTableEvents() {
 
       try {
         sel.disabled = true;
+        setOrderRowLoading(id, true);
 
         await apiClient.updateOrderStatus(id, newStatus);
+
+        if (order) {
+          order.status = newStatus;
+          if (newStatus === "COMPLETED") {
+            order.paymentStatus = "PAID";
+            order.paid = true;
+          }
+        }
 
         toast.success(
           `Đã cập nhật trạng thái đơn hàng ${order?.orderCode || id}`,
         );
 
-        // Lấy lại dữ liệu thật từ Database
-        await loadOrders();
+        applyOrdersPagination();
+        renderOrdersTable();
       } catch (error) {
         console.error("Lỗi cập nhật trạng thái đơn hàng:", error);
 
@@ -418,6 +547,7 @@ function bindOrderTableEvents() {
         );
 
         // Khôi phục trạng thái cũ khi từ chối
+        setOrderRowLoading(id, false);
         sel.value = oldStatus;
         sel.disabled =
           (ALLOWED_ORDER_TRANSITIONS[oldStatus] || []).length === 0;
@@ -437,7 +567,7 @@ function bindOrderTableEvents() {
   document.querySelectorAll(".btn-view-order").forEach((btn) => {
     btn.onclick = () => {
       const id = Number(btn.dataset.id);
-      const order = orders.find((o) => o.id === id);
+      const order = allOrders.find((o) => Number(o.id) === id);
       if (!order) return;
 
       const items = order.items || [];
@@ -545,7 +675,7 @@ function bindOrderTableEvents() {
 }
 
 async function openAssignSerialModal(orderId) {
-  const order = orders.find((o) => Number(o.id) === Number(orderId));
+  const order = allOrders.find((o) => Number(o.id) === Number(orderId));
 
   if (!order) {
     toast.error("Không tìm thấy đơn hàng.");
@@ -734,12 +864,21 @@ async function openAssignSerialModal(orderId) {
     try {
       for (const item of assignments) {
         await apiClient.assignSerialManually(item.orderItemId, item.serialNo);
+        const target = (order.items || []).find(
+          (i) => Number(i.orderItemId) === Number(item.orderItemId),
+        );
+        if (target) target.serialNo = item.serialNo;
         successCount++;
       }
+      order.serialNumber = (order.items || [])
+        .map((i) => i.serialNo)
+        .filter(Boolean)
+        .join(", ");
 
       toast.success("Gán số seri thành công.");
       modal.close();
-      await loadOrders();
+      applyOrdersPagination();
+      renderOrdersTable();
     } catch (error) {
       console.error("Lỗi gán seri:", error);
 

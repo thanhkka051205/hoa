@@ -3,6 +3,11 @@ import { renderFooter } from "../../components/shared/footer.js?v=11";
 import { authStore } from "../../stores/authStore.js?v=11";
 import { showToast } from "../../components/shared/toast.js?v=11";
 import { apiClient } from "../../services/apiClient.js?v=11";
+import {
+  isMustChangePassword,
+  clearResetRequest,
+  setSessionTempPassword,
+} from "../../utils/passwordReset.js";
 
 renderHeader();
 renderFooter();
@@ -212,6 +217,16 @@ function bindLoginEvents() {
         if (user) localStorage.setItem("user", JSON.stringify(user));
       }
 
+      if (isMustChangePassword(user?.email || email, user)) {
+        setSessionTempPassword(password);
+        showToast("Vui lòng đặt mật khẩu mới để tiếp tục.", "info");
+        setTimeout(() => {
+          window.location.href = "./forgot-password.html?mode=change-password";
+        }, 400);
+        return;
+      }
+
+      clearResetRequest(user?.email || email);
       showToast("Đăng nhập thành công!", "success");
       setTimeout(() => {
         window.location.href = destination;

@@ -1,163 +1,140 @@
 /**
- * UC-07: Xử lý đơn hàng (SCR-07) - Cổng Nhân viên
- * - Tối đa 20 đơn / trang (FR-07.1)
- * - 5 nhãn trạng thái theo BR-13, chỉ hiện nút hợp lệ (FR-07.10)
- * - Gán số seri 6-20 ký tự chữ/số không trùng khi Giao hàng (FR-07.5)
- * - Đơn chuyển khoản (VIETQR) phải xác nhận "Đã nhận tiền" trước khi Hoàn tất
+ * Script Quản Lý Đơn Hàng (staff/orders.html)
+ * Tái tạo 100% diện mạo và class Tailwind từ OrderListView.vue (commit 1a9e3c2)
+ * Bổ sung quy trình gán số seri xuất kho tự động sinh bảo hành điện tử (FR-07.5, Wireframe Hình 13)
  */
 import { mountStaffLayout } from "../../components/staff/staffLayout.js";
 import { apiClient } from "../../services/apiClient.js";
-import { formatVND, formatDateTime } from "../../utils/format.js";
+import { formatVND, formatDate, formatDateTime } from "../../utils/format.js";
 import { normalizeSerial, isValidSerial, generateSkuSerial } from "../../utils/serial.js";
 import { esc } from "../../utils/dom.js";
-import { openModal, confirmDialog } from "../../components/shared/modal.js";
+import { openModal } from "../../components/shared/modal.js";
 import { toast } from "../../components/shared/toast.js";
 import {
   renderSearchBar,
   bindSearchBar,
 } from "../../components/shared/searchBar.js";
 
-const PAGE_SIZE = 20;
-const SERIAL_REGEX = /^[a-zA-Z0-9]{6,20}$/;
-
+let allOrders = [];
 let orders = [];
 let currentPage = 1;
-let totalPages = 1;
+const pageSize = 12;
 let totalOrders = 0;
+let totalPages = 1;
 let filterStatus = "ALL";
 let searchKeyword = "";
 
-const STATUS_META = {
-  PENDING: {
-    label: "Chờ xác nhận",
-    cls: "bg-amber-50 text-amber-700 border border-amber-200",
-  },
-  CONFIRMED: {
-    label: "Đã xác nhận",
-    cls: "bg-blue-50 text-blue-700 border border-blue-200",
-  },
-  SHIPPING: {
-    label: "Đang giao & lắp",
-    cls: "bg-indigo-50 text-indigo-700 border border-indigo-200",
-  },
-  COMPLETED: {
-    label: "Hoàn tất",
-    cls: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-  },
-  CANCELLED: {
-    label: "Đã hủy",
-    cls: "bg-red-50 text-red-700 border border-red-200",
-  },
+const ORDER_STATUS_LABELS = {
+  PENDING: "Chờ xác nhận",
+  CONFIRMED: "Đã xác nhận",
+  SHIPPING: "Đang giao & lắp",
+  COMPLETED: "Đã hoàn tất",
+  CANCELLED: "Đã hủy",
 };
 
-function normalizeStatus(status) {
-  const s = String(status || "PENDING")
-    .trim()
-    .toUpperCase();
-  return STATUS_META[s] ? s : "PENDING";
+const ALLOWED_ORDER_TRANSITIONS = {
+  PENDING: ["CONFIRMED", "CANCELLED"],
+  CONFIRMED: ["SHIPPING", "CANCELLED"],
+  SHIPPING: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+function canTransitionOrderStatus(fromStatus, toStatus) {
+  const from = String(fromStatus || "").toUpperCase();
+  const to = String(toStatus || "").toUpperCase();
+  if (from === to) return true;
+  return (ALLOWED_ORDER_TRANSITIONS[from] || []).includes(to);
 }
 
-function getOrderId(order) {
-  return order.orderId ?? order.id;
+function formatOrderStatusError(rawMessage, fromStatus, toStatus) {
+  const from = String(fromStatus || "").toUpperCase();
+  const to = String(toStatus || "").toUpperCase();
+  if (from && to && !canTransitionOrderStatus(from, to)) {
+    const fromLabel = ORDER_STATUS_LABELS[from] || from;
+    const toLabel = ORDER_STATUS_LABELS[to] || to;
+    return `Không thể chuyển trạng thái từ "${fromLabel}" sang "${toLabel}".`;
+  }
+  const msg = String(rawMessage || "").trim();
+  if (!msg) return "Không thể cập nhật trạng thái đơn hàng. Vui lòng thử lại.";
+  return msg
+    .replace(/\bpending\b/gi, ORDER_STATUS_LABELS.PENDING)
+    .replace(/\bconfirmed\b/gi, ORDER_STATUS_LABELS.CONFIRMED)
+    .replace(/\bshipping\b/gi, ORDER_STATUS_LABELS.SHIPPING)
+    .replace(/\bcompleted\b/gi, ORDER_STATUS_LABELS.COMPLETED)
+    .replace(/\bcancelled\b/gi, ORDER_STATUS_LABELS.CANCELLED);
 }
 
-function getOrderCode(order) {
-  return order.orderCode || `DH${getOrderId(order) ?? ""}`;
+export async function initStaffOrdersPage() {
+  const allowed = mountStaffLayout("orders", "Xử lý đơn hàng");
+  if (!allowed) return;
+
+  await loadOrders();
 }
 
-function getOrderItems(order) {
-  if (Array.isArray(order.items)) return order.items;
-  if (Array.isArray(order.orderItems)) return order.orderItems;
-  if (Array.isArray(order.orderDetails)) return order.orderDetails;
+function extractOrderList(response) {
+  if (!response) return [];
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response.content)) return response.content;
+  if (Array.isArray(response.result)) return response.result;
+  if (Array.isArray(response.items)) return response.items;
+  if (response.data) {
+    if (Array.isArray(response.data)) return response.data;
+    if (Array.isArray(response.data.content)) return response.data.content;
+    if (Array.isArray(response.data.result)) return response.data.result;
+    if (Array.isArray(response.data.items)) return response.data.items;
+  }
   return [];
 }
 
-function getOrderItemId(item) {
-  return item.orderItemId ?? item.orderDetailId ?? item.id;
-}
+function mapOrderDto(o) {
+  const rawItems = Array.isArray(o.items)
+    ? o.items
+    : Array.isArray(o.orderItems)
+      ? o.orderItems
+      : Array.isArray(o.orderDetails)
+        ? o.orderDetails
+        : [];
+  const items = rawItems.map((item) => ({
+    ...item,
+    orderItemId: item.orderItemId ?? item.orderDetailId ?? item.id,
+    price: Number(item.unitPrice ?? item.price ?? 0),
+    trackSerial: item.trackSerial === true,
+    serialNo: item.serialNo || item.serialNumber || "",
+  }));
 
-function isVietQrOrder(order) {
-  const method = String(order.paymentMethod || "").toUpperCase();
-  return (
-    method.includes("VIETQR") ||
-    method.includes("TRANSFER") ||
-    method.includes("BANK") ||
-    method.includes("CHUYEN")
-  );
-}
-
-function isOrderPaid(order) {
-  const payStatus = String(order.paymentStatus || "").toUpperCase();
-  return (
-    payStatus === "PAID" || payStatus === "COMPLETED" || order.paid === true
-  );
-}
-
-function statusBadge(status) {
-  const key = normalizeStatus(status);
-  const meta = STATUS_META[key];
-  return `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap ${meta.cls}">${esc(meta.label)}</span>`;
-}
-
-function paymentBadge(order) {
-  const isTransfer = isVietQrOrder(order);
-  const paid = isOrderPaid(order);
-  const methodLabel = isTransfer ? "Chuyển khoản" : "COD";
-  const stateCls = paid
-    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-    : "bg-slate-100 text-slate-600 border border-slate-200";
-  const stateLabel = paid ? "Đã thanh toán" : "Chưa thanh toán";
-  return `
-    <div class="space-y-1">
-      <div class="text-xs font-semibold text-slate-700">${esc(methodLabel)}</div>
-      <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold ${stateCls}">${esc(stateLabel)}</span>
-    </div>
-  `;
-}
-
-function parseOrdersResponse(res) {
-  const payload = res?.data ?? res;
-  let list = [];
-  if (Array.isArray(payload)) {
-    list = payload;
-  } else if (Array.isArray(payload?.content)) {
-    list = payload.content;
-  } else if (Array.isArray(payload?.result)) {
-    list = payload.result;
-  } else if (Array.isArray(payload?.items)) {
-    list = payload.items;
-  }
-
-  const total =
-    Number(
-      payload?.totalElements ??
-        payload?.total ??
-        payload?.meta?.total ??
-        list.length,
-    ) || list.length;
-  const pages =
-    Number(
-      payload?.totalPages ??
-        payload?.meta?.pages ??
-        Math.max(1, Math.ceil(total / PAGE_SIZE)),
-    ) || 1;
-
-  return { list, total, pages: Math.max(1, pages) };
+  return {
+    ...o,
+    id: o.orderId ?? o.id,
+    orderCode: o.orderCode || "",
+    status: String(o.status || "PENDING").trim().toUpperCase(),
+    customerName: o.receiverName || o.customerName || "Khách hàng",
+    phone: o.receiverPhone || o.phone || "",
+    address: o.shipAddress || o.shippingAddress || o.address || "",
+    serialNumber: items
+      .map((item) => item.serialNo)
+      .filter(Boolean)
+      .join(", "),
+    items,
+  };
 }
 
 function getFilteredOrders() {
   const kw = searchKeyword.trim().toLowerCase();
-  return orders.filter((order) => {
-    const status = normalizeStatus(order.status);
+  return allOrders.filter((order) => {
+    const status = String(order.status || "PENDING").trim().toUpperCase();
     if (filterStatus !== "ALL" && status !== filterStatus) return false;
     if (!kw) return true;
     const hay = [
-      getOrderCode(order),
-      order.receiverName,
+      order.orderCode || `DH${order.id ?? ""}`,
       order.customerName,
-      order.receiverPhone,
+      order.receiverName,
       order.phone,
+      order.receiverPhone,
+      order.address,
+      order.shipAddress,
       order.shippingAddress,
+      order.serialNumber,
     ]
       .filter(Boolean)
       .join(" ")
@@ -166,382 +143,14 @@ function getFilteredOrders() {
   });
 }
 
-function renderShell() {
-  const main = document.getElementById("staff-main");
-  if (!main) return;
-
-  main.innerHTML = `
-    ${renderSearchBar({
-      prefix: "staff-order",
-      searchValue: searchKeyword,
-      placeholder: "Tìm theo mã đơn, tên khách, số điện thoại...",
-      selectPlaceholder: "Tất cả trạng thái",
-      selectValue: filterStatus === "ALL" ? "" : filterStatus,
-      selectOptions: [
-        { value: "PENDING", label: "Chờ xác nhận" },
-        { value: "CONFIRMED", label: "Đã xác nhận" },
-        { value: "SHIPPING", label: "Đang giao & lắp" },
-        { value: "COMPLETED", label: "Hoàn tất" },
-        { value: "CANCELLED", label: "Đã hủy" },
-      ],
-    })}
-
-    <section class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between text-xs text-slate-500 font-semibold">
-        <span>Tổng đơn: <strong class="text-slate-900" id="staff-order-total">${totalOrders}</strong> đơn (tối đa ${PAGE_SIZE} đơn/trang)</span>
-      </div>
-
-      <div id="staff-orders-table-wrap" class="overflow-x-auto">
-        <div class="py-12 text-center text-sm text-slate-400">Đang tải danh sách đơn hàng...</div>
-      </div>
-
-      <div id="staff-orders-pagination" class="flex items-center justify-between px-4 py-3 border-t border-slate-100 text-sm"></div>
-    </section>
-  `;
-
-  bindSearchBar({
-    prefix: "staff-order",
-    onSearch: ({ keyword, selectValue }) => {
-      searchKeyword = keyword;
-      filterStatus = selectValue || "ALL";
-      renderTable();
-    },
-    onReset: () => {
-      searchKeyword = "";
-      filterStatus = "ALL";
-      renderTable();
-    },
-  });
-
-  window.lucide?.createIcons();
-}
-
-function buildActionButtons(order) {
-  const id = getOrderId(order);
-  const status = normalizeStatus(order.status);
-  const isTransfer = isVietQrOrder(order);
-  const paid = isOrderPaid(order);
-
-  const detailBtn = `
-    <button
-      type="button"
-      data-action="detail"
-      data-id="${esc(id)}"
-      class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-    >Chi tiết</button>
-  `;
-
-  if (status === "PENDING") {
-    return `
-      <div class="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          data-action="confirm"
-          data-id="${esc(id)}"
-          class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-bold text-white cursor-pointer"
-        >Xác nhận</button>
-        <button
-          type="button"
-          data-action="cancel"
-          data-id="${esc(id)}"
-          class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-xs font-bold text-red-600 border border-red-200 cursor-pointer"
-        >Hủy đơn</button>
-        ${detailBtn}
-      </div>
-    `;
-  }
-
-  if (status === "CONFIRMED") {
-    return `
-      <div class="flex flex-wrap gap-1.5">
-        <button
-          type="button"
-          data-action="ship"
-          data-id="${esc(id)}"
-          class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white cursor-pointer"
-        >Gán Seri & Giao hàng</button>
-        <button
-          type="button"
-          data-action="cancel"
-          data-id="${esc(id)}"
-          class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-xs font-bold text-red-600 border border-red-200 cursor-pointer"
-        >Hủy đơn</button>
-        ${detailBtn}
-      </div>
-    `;
-  }
-
-  if (status === "SHIPPING") {
-    const needMarkPaid = isTransfer && !paid;
-    return `
-      <div class="flex flex-wrap gap-1.5">
-        ${
-          needMarkPaid
-            ? `<button
-                type="button"
-                data-action="mark-paid"
-                data-id="${esc(id)}"
-                class="px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-xs font-bold text-white cursor-pointer"
-              >Đã nhận tiền</button>`
-            : ""
-        }
-        <button
-          type="button"
-          data-action="complete"
-          data-id="${esc(id)}"
-          ${needMarkPaid ? "disabled title='Cần xác nhận Đã nhận tiền trước khi hoàn tất'" : ""}
-          class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-bold text-white cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-        >Hoàn tất</button>
-        <button
-          type="button"
-          data-action="cancel"
-          data-id="${esc(id)}"
-          class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-xs font-bold text-red-600 border border-red-200 cursor-pointer"
-        >Hủy đơn</button>
-        ${detailBtn}
-      </div>
-    `;
-  }
-
-  return `<div class="flex flex-wrap gap-1.5">${detailBtn}</div>`;
-}
-
-function renderTable() {
-  const wrap = document.getElementById("staff-orders-table-wrap");
-  const pager = document.getElementById("staff-orders-pagination");
-  const totalEl = document.getElementById("staff-order-total");
-  if (!wrap) return;
-  if (totalEl) totalEl.textContent = String(totalOrders);
-
+function applyOrdersPagination() {
   const filtered = getFilteredOrders();
-  if (!filtered.length) {
-    wrap.innerHTML = `
-      <div class="py-14 text-center text-slate-400">
-        <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2"></i>
-        <p class="text-sm font-semibold">Không có đơn hàng phù hợp.</p>
-      </div>
-    `;
-    window.lucide?.createIcons();
-    renderPagination(pager);
-    return;
-  }
-
-  wrap.innerHTML = `
-    <table class="w-full text-sm text-left min-w-[900px]">
-      <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-y border-slate-200">
-        <tr>
-          <th class="px-3 py-3 text-center w-12">STT</th>
-          <th class="px-3.5 py-3">Mã đơn</th>
-          <th class="px-3.5 py-3">Khách hàng</th>
-          <th class="px-3.5 py-3">Tổng tiền</th>
-          <th class="px-3.5 py-3">Thanh toán</th>
-          <th class="px-3.5 py-3">Trạng thái</th>
-          <th class="px-3.5 py-3">Thao tác</th>
-        </tr>
-      </thead>
-      <tbody class="divide-y divide-slate-100">
-        ${filtered
-          .map((order, idx) => {
-            const stt = (currentPage - 1) * PAGE_SIZE + idx + 1;
-            const id = getOrderId(order);
-            const name =
-              order.receiverName || order.customerName || "Khách hàng";
-            const phone = order.receiverPhone || order.phone || "";
-            const created = order.createdAt || order.orderDate || "";
-            return `
-              <tr data-order-row="${esc(id)}" class="hover:bg-slate-50/80 align-top transition-opacity">
-                <td class="px-3 py-3.5 text-center font-mono text-xs text-slate-500 font-semibold">${stt}</td>
-                <td class="px-3.5 py-3.5">
-                  <div class="font-bold text-slate-900 font-mono">${esc(getOrderCode(order))}</div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">${esc(formatDateTime(created) || "-")}</div>
-                </td>
-                <td class="px-3.5 py-3.5">
-                  <div class="font-semibold text-slate-900">${esc(name)}</div>
-                  <div class="text-xs text-slate-500 font-mono">${esc(phone)}</div>
-                </td>
-                <td class="px-3.5 py-3.5 font-bold text-[#DC2626] whitespace-nowrap">
-                  ${formatVND(order.totalAmount ?? order.finalAmount ?? 0)}
-                </td>
-                <td class="px-3.5 py-3.5">${paymentBadge(order)}</td>
-                <td class="px-3.5 py-3.5">${statusBadge(order.status)}</td>
-                <td class="px-3.5 py-3.5">${buildActionButtons(order)}</td>
-              </tr>
-            `;
-          })
-          .join("")}
-      </tbody>
-    </table>
-  `;
-
-  wrap.querySelectorAll("button[data-action]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const action = btn.dataset.action;
-      const id = btn.dataset.id;
-      const order = orders.find((o) => String(getOrderId(o)) === String(id));
-      if (!order) return;
-
-      if (action === "detail") openDetailModal(order);
-      if (action === "confirm")
-        handleStatusChange(
-          order,
-          "CONFIRMED",
-          "Xác nhận đơn hàng này? Hệ thống sẽ kiểm tra và trừ tồn kho.",
-        );
-      if (action === "cancel")
-        handleStatusChange(
-          order,
-          "CANCELLED",
-          "Hủy đơn hàng này? Tồn kho đã trừ (nếu có) sẽ được cộng lại.",
-        );
-      if (action === "mark-paid") handleMarkPaid(order);
-      if (action === "complete") handleCompleteOrder(order);
-      if (action === "ship") openSerialAndShipModal(order);
-    });
-  });
-
-  renderPagination(pager);
-  window.lucide?.createIcons();
-}
-
-function renderPagination(pager) {
-  if (!pager) return;
-  pager.innerHTML = `
-    <span class="text-xs text-slate-500">Trang <strong>${currentPage}</strong> / <strong>${totalPages}</strong></span>
-    <div class="flex gap-2">
-      <button
-        type="button"
-        id="staff-page-prev"
-        ${currentPage <= 1 ? "disabled" : ""}
-        class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-      >Trang trước</button>
-      <button
-        type="button"
-        id="staff-page-next"
-        ${currentPage >= totalPages ? "disabled" : ""}
-        class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-      >Trang sau</button>
-    </div>
-  `;
-
-  document.getElementById("staff-page-prev")?.addEventListener("click", () => {
-    if (currentPage > 1) {
-      currentPage -= 1;
-      loadOrders();
-    }
-  });
-  document.getElementById("staff-page-next")?.addEventListener("click", () => {
-    if (currentPage < totalPages) {
-      currentPage += 1;
-      loadOrders();
-    }
-  });
-}
-
-function openDetailModal(order) {
-  const items = getOrderItems(order);
-  const subtotal = items.reduce(
-    (sum, item) =>
-      sum + Number(item.unitPrice ?? item.price ?? 0) * Number(item.quantity ?? 1),
-    0,
-  );
-  const discountAmount = Number(order.discountAmount ?? order.discount ?? 0) || 0;
-  const couponCode = order.couponCode || order.voucherCode || order.coupon?.code || "";
-  const isTransfer = isVietQrOrder(order);
-  const paid = isOrderPaid(order);
-  const createdText = order.createdAt || order.orderDate
-    ? formatDateTime(order.createdAt || order.orderDate)
-    : "-";
-
-  const bodyHtml = `
-    <div class="space-y-4 text-sm">
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 rounded-xl p-4 border border-slate-200 text-xs">
-        <div><span class="text-slate-500">Mã đơn:</span> <strong class="font-mono">${esc(getOrderCode(order))}</strong></div>
-        <div><span class="text-slate-500">Trạng thái:</span> ${statusBadge(order.status)}</div>
-        <div><span class="text-slate-500">Ngày đặt:</span> <strong class="font-mono">${esc(createdText)}</strong></div>
-        <div><span class="text-slate-500">Voucher:</span> <strong class="font-mono">${couponCode ? esc(couponCode) : "Không dùng"}</strong></div>
-        <div><span class="text-slate-500">Người nhận:</span> <strong>${esc(order.receiverName || order.customerName || "-")}</strong></div>
-        <div><span class="text-slate-500">SĐT:</span> <strong class="font-mono">${esc(order.receiverPhone || order.phone || "-")}</strong></div>
-        <div class="sm:col-span-2"><span class="text-slate-500">Địa chỉ:</span> <span>${esc(order.shippingAddress || order.shipAddress || order.address || "-")}</span></div>
-        <div><span class="text-slate-500">Thanh toán:</span> <strong>${isTransfer ? "Chuyển khoản" : "COD"}</strong></div>
-        <div><span class="text-slate-500">Trạng thái TT:</span> <strong class="${paid ? "text-emerald-700" : "text-slate-700"}">${paid ? "Đã thanh toán" : "Chưa thanh toán"}</strong></div>
-      </div>
-
-      <div>
-        <h4 class="font-bold text-slate-900 mb-2">Danh sách sản phẩm</h4>
-        <div class="border border-slate-200 rounded-xl overflow-hidden">
-          <table class="w-full text-xs text-left">
-            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
-              <tr>
-                <th class="px-3 py-2">Sản phẩm</th>
-                <th class="px-3 py-2 text-center">SL</th>
-                <th class="px-3 py-2">Số seri</th>
-                <th class="px-3 py-2 text-right">Đơn giá</th>
-                <th class="px-3 py-2 text-right">Thành tiền</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              ${
-                items.length
-                  ? items
-                      .map((item) => {
-                        const variantText =
-                          item.variantName ||
-                          [item.spec, item.color].filter(Boolean).join(" - ");
-                        const rawSerial = item.serialNo || item.serialNumber || "";
-                        const serialText = rawSerial
-                          ? rawSerial
-                          : item.trackSerial
-                            ? "Chưa gán"
-                            : "Không cần seri";
-                        const unitPrice = Number(item.unitPrice ?? item.price ?? 0);
-                        const qty = Number(item.quantity ?? 1);
-                        return `
-                  <tr>
-                    <td class="px-3 py-2.5 font-semibold text-slate-900">
-                      ${esc(item.productName || item.name || "Sản phẩm")}
-                      ${variantText ? `<div class="text-[11px] font-normal text-slate-500">${esc(variantText)}</div>` : ""}
-                    </td>
-                    <td class="px-3 py-2.5 text-center font-bold">${esc(qty)}</td>
-                    <td class="px-3 py-2.5 font-mono text-[11px] ${rawSerial ? "text-emerald-700 font-bold" : "text-slate-500"}">${esc(serialText)}</td>
-                    <td class="px-3 py-2.5 text-right font-mono text-slate-700">${formatVND(unitPrice)}</td>
-                    <td class="px-3 py-2.5 text-right font-mono font-bold text-[#DC2626]">${formatVND(unitPrice * qty)}</td>
-                  </tr>
-                `;
-                      })
-                      .join("")
-                  : `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">Không có chi tiết sản phẩm.</td></tr>`
-              }
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="space-y-1.5 pt-2 border-t border-slate-200 text-xs">
-        <div class="flex justify-between text-slate-600">
-          <span>Tạm tính</span>
-          <span class="font-mono font-semibold">${formatVND(subtotal)}</span>
-        </div>
-        ${
-          discountAmount > 0
-            ? `<div class="flex justify-between text-emerald-700">
-                <span>Giảm giá${couponCode ? ` (${esc(couponCode)})` : ""}</span>
-                <span class="font-mono font-semibold">-${formatVND(discountAmount)}</span>
-              </div>`
-            : ""
-        }
-        <div class="flex justify-between items-center pt-1.5 border-t border-slate-100">
-          <span class="text-slate-700 font-semibold text-sm">Tổng thanh toán</span>
-          <span class="text-lg font-black text-[#DC2626] font-mono">${formatVND(order.totalAmount ?? order.finalAmount ?? 0)}</span>
-        </div>
-      </div>
-    </div>
-  `;
-
-  openModal({
-    title: `Chi tiết đơn hàng ${getOrderCode(order)}`,
-    bodyHtml,
-    maxWidth: "760px",
-  });
+  totalOrders = filtered.length;
+  totalPages = Math.max(1, Math.ceil(totalOrders / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+  const start = (currentPage - 1) * pageSize;
+  orders = filtered.slice(start, start + pageSize);
 }
 
 function setOrderRowLoading(orderId, loading) {
@@ -553,175 +162,620 @@ function setOrderRowLoading(orderId, loading) {
   row.classList.toggle("pointer-events-none", loading);
 }
 
-async function handleStatusChange(order, nextStatus, confirmText) {
-  const confirmed = await confirmDialog({
-    title: "Xác nhận thao tác",
-    message: confirmText,
-    confirmText: "Xác nhận",
-    cancelText: "Hủy",
-    danger: nextStatus === "CANCELLED",
-  });
-  if (!confirmed) return;
-  const orderId = getOrderId(order);
-  setOrderRowLoading(orderId, true);
-  try {
-    await apiClient.updateOrderStatus(orderId, nextStatus);
-    order.status = nextStatus;
-    if (nextStatus === "COMPLETED") {
-      order.paymentStatus = "PAID";
-      order.paid = true;
-    }
-    toast.success(
-      `Đã cập nhật trạng thái đơn ${getOrderCode(order)} → ${STATUS_META[nextStatus].label}`,
-    );
-    await loadOrders();
-  } catch (err) {
-    setOrderRowLoading(orderId, false);
-    toast.error(
-      err?.message ||
-        "Không thể cập nhật trạng thái đơn hàng (kiểm tra tồn kho hoặc quyền truy cập).",
-    );
+async function loadOrders() {
+  const content = document.getElementById("staff-main");
+  if (content && allOrders.length === 0) {
+    content.innerHTML = `
+      <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách đơn hàng...</span></div>
+    `;
+    window.lucide?.createIcons();
   }
-}
 
-async function handleMarkPaid(order) {
-  const confirmed = await confirmDialog({
-    title: "Xác nhận thanh toán",
-    message: `Xác nhận đã nhận tiền chuyển khoản cho đơn ${getOrderCode(order)}?`,
-    confirmText: "Đã nhận tiền",
-    cancelText: "Hủy",
-  });
-  if (!confirmed) return;
   try {
-    const res = await apiClient.createPayment({
-      orderId: getOrderId(order),
-      method: "VIETQR",
-      amount: Number(order.totalAmount ?? order.finalAmount ?? 0),
-      status: "paid",
+    const first = await apiClient.getOrders({
+      current: 1,
+      pageSize: 100,
     });
-    if (!res?.synced || res?.localOnly) {
-      toast.error(
-        "Backend chưa lưu được trạng thái Đã nhận tiền (không lưu tạm local).",
+    const orderList = [...extractOrderList(first)];
+    const meta = first?.data?.meta || first?.meta || first?.data || first;
+    const rawPages = Number(meta?.totalPages ?? meta?.pages ?? 1);
+    const bePages = Number.isFinite(rawPages)
+      ? Math.min(Math.max(1, Math.floor(rawPages)), 20)
+      : 1;
+
+    if (bePages > 1) {
+      const rest = await Promise.allSettled(
+        Array.from({ length: bePages - 1 }, (_, i) =>
+          apiClient.getOrders({ current: i + 2, pageSize: 100 }),
+        ),
       );
+      rest.forEach((r) => {
+        if (r.status === "fulfilled")
+          orderList.push(...extractOrderList(r.value));
+      });
+    }
+
+    // Khử trùng theo ID phòng trường hợp BE trả lặp khi phân trang
+    const seen = new Set();
+    allOrders = orderList.map(mapOrderDto).filter((o) => {
+      const key = String(o.id ?? o.orderCode);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    applyOrdersPagination();
+    renderOrdersTable();
+  } catch (error) {
+    console.error("Lỗi tải danh sách đơn hàng:", error);
+    if (error?.status === 401) {
+      window.location.replace("/login.html");
       return;
     }
-    order.paymentStatus = "PAID";
-    order.paid = true;
-    toast.success(
-      `Đã ghi nhận thanh toán đơn ${getOrderCode(order)} lên hệ thống.`,
-    );
-    await loadOrders();
-  } catch (err) {
-    toast.error(err?.message || "Không thể ghi nhận thanh toán lên hệ thống.");
+    const msg =
+      error?.status === 403
+        ? "Không có quyền truy cập"
+        : error?.message || "Không thể tải danh sách đơn hàng.";
+    toast.error(msg);
+    if (content) {
+      content.innerHTML = `
+        <div class="bg-white rounded-2xl border border-slate-200 p-12 text-center shadow-xs">
+          <p class="text-sm font-bold text-red-600">${esc(msg)}</p>
+          <button type="button" id="staff-order-retry" class="mt-3 px-4 py-2 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-bold cursor-pointer">
+            Thử lại
+          </button>
+        </div>
+      `;
+      document
+        .getElementById("staff-order-retry")
+        ?.addEventListener("click", loadOrders);
+    }
   }
 }
 
-async function handleCompleteOrder(order) {
-  if (isVietQrOrder(order) && !isOrderPaid(order)) {
-    toast.error("Đơn chuyển khoản phải bấm 'Đã nhận tiền' trước khi hoàn tất.");
+function renderOrdersTable() {
+  const content = document.getElementById("staff-main");
+  if (!content) return;
+
+  const statusMeta = {
+    PENDING: {
+      label: "Chờ xác nhận",
+      color: "bg-amber-100 text-amber-800 border-amber-200",
+    },
+    CONFIRMED: {
+      label: "Đã xác nhận",
+      color: "bg-indigo-100 text-indigo-800 border-indigo-200",
+    },
+    SHIPPING: {
+      label: "Đang giao & lắp",
+      color: "bg-blue-100 text-blue-800 border-blue-200",
+    },
+    COMPLETED: {
+      label: "Đã hoàn tất",
+      color: "bg-emerald-100 text-emerald-800 border-emerald-200",
+    },
+    CANCELLED: {
+      label: "Đã hủy",
+      color: "bg-rose-100 text-rose-800 border-rose-200",
+    },
+  };
+
+  content.innerHTML = `
+    <!-- Header -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-200 pb-4">
+      <div>
+        <h1 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
+          <i data-lucide="shopping-bag" class="w-6 h-6 text-[#DC2626]"></i>
+          <span>Quản Lý Đơn Hàng & Xuất Kho (${totalOrders || orders.length})</span>
+        </h1>
+        <p class="text-xs text-slate-500 mt-1">
+          Xử lý đơn đặt hàng, bàn giao kỹ thuật viên và gán số seri kích hoạt bảo hành điện tử
+        </p>
+      </div>
+    </div>
+
+    <!-- Thanh tìm kiếm & lọc trạng thái (dùng chung với trang quản trị) -->
+    ${renderSearchBar({
+      prefix: "staff-order",
+      searchValue: searchKeyword,
+      placeholder: "Tìm theo mã đơn, tên khách, số điện thoại...",
+      selectPlaceholder: "Tất cả trạng thái",
+      selectValue: filterStatus === "ALL" ? "" : filterStatus,
+      selectOptions: [
+        { value: "PENDING", label: "Chờ xác nhận" },
+        { value: "CONFIRMED", label: "Đã xác nhận" },
+        { value: "SHIPPING", label: "Đang giao & lắp" },
+        { value: "COMPLETED", label: "Đã hoàn tất" },
+        { value: "CANCELLED", label: "Đã hủy" },
+      ],
+    })}
+
+    <!-- Bảng danh sách đơn hàng -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider text-[11px]">
+              <th class="p-3.5 text-center w-12">STT</th>
+              <th class="p-3.5">Mã Đơn</th>
+              <th class="p-3.5">Khách Hàng & SĐT</th>
+              <th class="p-3.5">Địa Chỉ Lắp Đặt</th>
+              <th class="p-3.5 text-right">Tổng Tiền</th>
+              <th class="p-3.5 text-center">Thanh Toán</th>
+              <th class="p-3.5 text-center">Số Seri Xuất Kho</th>
+              <th class="p-3.5 text-center">Trạng Thái Đơn</th>
+              <th class="p-3.5 text-right">Thao Tác</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            ${orders.length === 0
+              ? `<tr><td colspan="9" class="p-12 text-center text-slate-400">
+                  <i data-lucide="inbox" class="w-10 h-10 mx-auto mb-2"></i>
+                  <p class="text-sm font-semibold">Không có đơn hàng phù hợp.</p>
+                </td></tr>`
+              : orders
+              .map((o, idx) => {
+                const stt = (currentPage - 1) * pageSize + idx + 1;
+                const meta = statusMeta[o.status] || statusMeta.PENDING;
+                return `
+                <tr data-order-row="${esc(o.id)}" class="hover:bg-slate-50/60 transition-opacity">
+                  <td class="p-3.5 text-center font-mono text-[11px] font-semibold text-slate-500">${stt}</td>
+                  <td class="p-3.5 font-mono font-bold text-[#DC2626]">
+                    ${esc(o.orderCode || `DH${o.id}`)}
+                  </td>
+                  <td class="p-3.5">
+                    <p class="font-bold text-slate-900">${esc(o.customerName || o.receiverName || "Khách hàng")}</p>
+                    <p class="text-slate-400 font-mono text-[11px]">${esc(o.phone || o.receiverPhone || "")}</p>
+                  </td>
+                  <td class="p-3.5 text-slate-600 max-w-[200px] truncate" title="${esc(o.address || o.shipAddress || "")}">
+                    ${esc(o.address || o.shipAddress || "Tại Showroom")}
+                  </td>
+                  <td class="p-3.5 text-right font-mono font-black text-slate-900">
+                    ${formatVND(o.totalAmount || 0)}
+                  </td>
+                  <td class="p-3.5 text-center">
+                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${o.paymentMethod === "VIETQR" ? "bg-amber-100 text-amber-800" : "bg-slate-100 text-slate-700"}">
+                      ${o.paymentMethod === "VIETQR" ? "VietQR" : "COD"}
+                    </span>
+                  </td>
+                  <td class="p-3.5 text-center">
+                    ${(() => {
+                      const serialItems = (o.items || []).filter(
+                        (item) => item.trackSerial,
+                      );
+
+                      const assignedItems = serialItems.filter(
+                        (item) => item.serialNo,
+                      );
+
+                      const unassignedItems = serialItems.filter(
+                        (item) => !item.serialNo,
+                      );
+
+                      if (serialItems.length === 0) {
+                        return `<span class="text-slate-400 text-[11px]">
+                          Không cần seri
+                        </span>`;
+                      }
+
+                      return `
+                        <div class="flex flex-col gap-1 items-center">
+                          ${assignedItems
+                            .map(
+                              (item) => `
+                            <span class="px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono font-bold text-[11px]">
+                              ${esc(item.serialNo)}
+                            </span>
+                          `,
+                            )
+                            .join("")}
+
+                          ${
+                            unassignedItems.length > 0
+                              ? o.status !== "CANCELLED"
+                                ? `
+                                  <button
+                                    type="button"
+                                    class="btn-assign-serial px-2.5 py-1 rounded-lg bg-red-50 hover:bg-[#DC2626] text-[#DC2626] hover:text-white font-bold text-[11px] cursor-pointer border border-red-200"
+                                    data-id="${o.id}"
+                                  >
+                                    + Gán ${unassignedItems.length} Seri
+                                  </button>
+                                `
+                                : `<span class="text-red-600 text-[11px]">
+                                    Còn ${unassignedItems.length} seri chưa gán
+                                  </span>`
+                              : `<span class="text-emerald-600 text-[11px]">
+                                  Đã gán đủ seri
+                                </span>`
+                          }
+                        </div>
+                      `;
+                    })()}
+                  </td>
+                  <td class="p-3.5 text-center">
+                    ${(() => {
+                      const nextAllowed =
+                        ALLOWED_ORDER_TRANSITIONS[o.status] || [];
+                      const isLocked = nextAllowed.length === 0;
+                      const options = [
+                        "PENDING",
+                        "CONFIRMED",
+                        "SHIPPING",
+                        "COMPLETED",
+                        "CANCELLED",
+                      ];
+                      return `
+                        <select
+                          class="order-status-select h-8 px-2 rounded-lg border text-xs font-bold outline-hidden ${isLocked ? "opacity-75 cursor-not-allowed" : "cursor-pointer"} ${meta.color}"
+                          data-id="${o.id}"
+                          ${isLocked ? "disabled" : ""}
+                        >
+                          ${options
+                            .map((opt) => {
+                              const allowed =
+                                opt === o.status || nextAllowed.includes(opt);
+                              return `<option value="${opt}" ${o.status === opt ? "selected" : ""} ${!allowed ? "disabled" : ""}>${ORDER_STATUS_LABELS[opt]}</option>`;
+                            })
+                            .join("")}
+                        </select>
+                      `;
+                    })()}
+                  </td>
+                  <td class="p-3.5 text-right">
+                    <button
+                      type="button"
+                      class="btn-view-order px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs transition-colors cursor-pointer"
+                      data-id="${o.id}"
+                    >
+                      Chi tiết
+                    </button>
+                  </td>
+                </tr>
+              `;
+              })
+              .join("")}
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Phân trang -->
+      <div class="flex items-center justify-end gap-2 px-4 py-4 border-t border-slate-200">
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-orders-prev"
+            ${currentPage <= 1 ? "disabled" : ""}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage <= 1 ? "opacity-40 cursor-not-allowed" : "hover:bg-slate-100 cursor-pointer"}"
+          >
+            ← Trang trước
+          </button>
+          <span class="px-3 py-2 text-xs font-bold text-slate-700">${currentPage} / ${totalPages}</span>
+          <button
+            type="button"
+            id="btn-orders-next"
+            ${currentPage >= totalPages ? "disabled" : ""}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage >= totalPages ? "opacity-40 cursor-not-allowed" : "hover:bg-slate-100 cursor-pointer"}"
+          >
+            Trang sau →
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bindOrderTableEvents();
+  window.lucide?.createIcons();
+}
+
+function bindOrderTableEvents() {
+  bindSearchBar({
+    prefix: "staff-order",
+    onSearch: ({ keyword, selectValue }) => {
+      searchKeyword = keyword;
+      filterStatus = selectValue || "ALL";
+      currentPage = 1;
+      applyOrdersPagination();
+      renderOrdersTable();
+    },
+    onReset: () => {
+      searchKeyword = "";
+      filterStatus = "ALL";
+      currentPage = 1;
+      applyOrdersPagination();
+      renderOrdersTable();
+    },
+  });
+
+  document.getElementById("btn-orders-prev")?.addEventListener("click", () => {
+    if (currentPage > 1) {
+      currentPage--;
+      applyOrdersPagination();
+      renderOrdersTable();
+    }
+  });
+  document.getElementById("btn-orders-next")?.addEventListener("click", () => {
+    if (currentPage < totalPages) {
+      currentPage++;
+      applyOrdersPagination();
+      renderOrdersTable();
+    }
+  });
+
+  // 1. Đổi trạng thái đơn hàng
+  document.querySelectorAll(".order-status-select").forEach((sel) => {
+    sel.onchange = async () => {
+      const id = Number(sel.dataset.id);
+      const newStatus = sel.value;
+
+      const order = allOrders.find((o) => Number(o.id) === id);
+      const oldStatus = order?.status || "PENDING";
+
+      if (newStatus === oldStatus) return;
+
+      if (!canTransitionOrderStatus(oldStatus, newStatus)) {
+        toast.warning(formatOrderStatusError("", oldStatus, newStatus));
+        sel.value = oldStatus;
+        return;
+      }
+
+      try {
+        sel.disabled = true;
+        setOrderRowLoading(id, true);
+
+        await apiClient.updateOrderStatus(id, newStatus);
+
+        if (order) {
+          order.status = newStatus;
+          if (newStatus === "COMPLETED") {
+            order.paymentStatus = "PAID";
+            order.paid = true;
+          }
+        }
+
+        toast.success(
+          `Đã cập nhật trạng thái đơn hàng ${order?.orderCode || id}`,
+        );
+
+        applyOrdersPagination();
+        renderOrdersTable();
+      } catch (error) {
+        console.error("Lỗi cập nhật trạng thái đơn hàng:", error);
+
+        toast.error(
+          formatOrderStatusError(error?.message, oldStatus, newStatus),
+        );
+
+        // Khôi phục trạng thái cũ khi từ chối
+        setOrderRowLoading(id, false);
+        sel.value = oldStatus;
+        sel.disabled =
+          (ALLOWED_ORDER_TRANSITIONS[oldStatus] || []).length === 0;
+      }
+    };
+  });
+
+  // 2. Gán số seri (FR-07.5)
+  document.querySelectorAll(".btn-assign-serial").forEach((btn) => {
+    btn.onclick = () => {
+      const id = Number(btn.dataset.id);
+      openAssignSerialModal(id);
+    };
+  });
+
+  // 3. Xem chi tiết đơn
+  document.querySelectorAll(".btn-view-order").forEach((btn) => {
+    btn.onclick = () => {
+      const id = Number(btn.dataset.id);
+      const order = allOrders.find((o) => Number(o.id) === id);
+      if (!order) return;
+
+      const items = order.items || [];
+      const subtotal = items.reduce(
+        (sum, i) => sum + Number(i.price || 0) * Number(i.quantity || 0),
+        0,
+      );
+      const discountAmount = Number(order.discountAmount ?? order.discount ?? 0) || 0;
+      const couponCode = order.couponCode || order.voucherCode || order.coupon?.code || "";
+      const isTransfer = ["VIETQR", "TRANSFER", "BANK", "CHUYEN"].some((k) =>
+        String(order.paymentMethod || "").toUpperCase().includes(k),
+      );
+      const isPaid =
+        ["PAID", "COMPLETED"].includes(String(order.paymentStatus || "").toUpperCase()) ||
+        order.paid === true;
+      const createdText = order.createdAt ? formatDateTime(order.createdAt) : "-";
+      const statusLabel = ORDER_STATUS_LABELS[order.status] || order.status;
+
+      openModal({
+        title: `Chi Tiết Đơn Hàng ${order.orderCode || `DH${order.id}`}`,
+        bodyHtml: `
+          <div class="space-y-4 text-xs">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 p-3.5 bg-slate-50 rounded-xl border border-slate-200 font-medium">
+              <p><span class="text-slate-500">Mã đơn:</span> <strong class="text-slate-900 font-mono">${esc(order.orderCode || `DH${order.id}`)}</strong></p>
+              <p><span class="text-slate-500">Trạng thái đơn:</span> <strong class="text-slate-900">${esc(statusLabel)}</strong></p>
+              <p><span class="text-slate-500">Ngày đặt:</span> <strong class="text-slate-900 font-mono">${esc(createdText)}</strong></p>
+              <p><span class="text-slate-500">Voucher:</span> <strong class="text-slate-900 font-mono">${couponCode ? esc(couponCode) : "Không dùng"}</strong></p>
+              <p><span class="text-slate-500">Người nhận:</span> <strong class="text-slate-900">${esc(order.customerName || order.receiverName || "Khách hàng")}</strong></p>
+              <p><span class="text-slate-500">Số điện thoại:</span> <strong class="text-slate-900 font-mono">${esc(order.phone || order.receiverPhone || "")}</strong></p>
+              <p class="sm:col-span-2"><span class="text-slate-500">Địa chỉ giao:</span> <strong class="text-slate-900">${esc(order.address || order.shipAddress || "Tại Showroom")}</strong></p>
+              <p><span class="text-slate-500">Thanh toán:</span> <strong class="text-slate-900">${isTransfer ? "Chuyển khoản" : "COD"}</strong></p>
+              <p><span class="text-slate-500">Trạng thái TT:</span> <strong class="${isPaid ? "text-emerald-700" : "text-slate-700"}">${isPaid ? "Đã thanh toán" : "Chưa thanh toán"}</strong></p>
+            </div>
+
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2">Sản phẩm</th>
+                    <th class="px-3 py-2 text-center">SL</th>
+                    <th class="px-3 py-2">Số seri</th>
+                    <th class="px-3 py-2 text-right">Đơn giá</th>
+                    <th class="px-3 py-2 text-right">Thành tiền</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${
+                    items.length
+                      ? items
+                          .map((i) => {
+                            const variantText =
+                              i.variantName ||
+                              [i.spec, i.color].filter(Boolean).join(" - ");
+                            const serialText = i.serialNo
+                              ? i.serialNo
+                              : i.trackSerial
+                                ? "Chưa gán"
+                                : "Không cần seri";
+                            const unitPrice = Number(i.price || 0);
+                            const qty = Number(i.quantity || 0);
+                            return `
+                      <tr>
+                        <td class="px-3 py-2.5">
+                          <p class="font-bold text-slate-800">${esc(i.productName || "Sản phẩm")}</p>
+                          ${variantText ? `<p class="text-[11px] text-slate-500">${esc(variantText)}</p>` : ""}
+                        </td>
+                        <td class="px-3 py-2.5 text-center font-semibold">${qty}</td>
+                        <td class="px-3 py-2.5 font-mono text-[11px] ${i.serialNo ? "text-emerald-700 font-bold" : "text-slate-500"}">${esc(serialText)}</td>
+                        <td class="px-3 py-2.5 text-right font-mono text-slate-700">${formatVND(unitPrice)}</td>
+                        <td class="px-3 py-2.5 text-right font-mono font-bold text-slate-900">${formatVND(unitPrice * qty)}</td>
+                      </tr>
+                    `;
+                          })
+                          .join("")
+                      : `<tr><td colspan="5" class="px-3 py-4 text-center text-slate-400">Không có chi tiết sản phẩm.</td></tr>`
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="space-y-1.5 pt-2 border-t border-slate-200 text-xs">
+              <div class="flex justify-between text-slate-600">
+                <span>Tạm tính:</span>
+                <span class="font-mono font-semibold">${formatVND(subtotal)}</span>
+              </div>
+              ${
+                discountAmount > 0
+                  ? `<div class="flex justify-between text-emerald-700">
+                      <span>Giảm giá${couponCode ? ` (${esc(couponCode)})` : ""}:</span>
+                      <span class="font-mono font-semibold">-${formatVND(discountAmount)}</span>
+                    </div>`
+                  : ""
+              }
+              <div class="flex justify-between items-center pt-1.5 border-t border-slate-100 text-sm">
+                <span class="font-bold text-slate-800">Tổng thu tiền:</span>
+                <span class="font-black font-mono text-[#DC2626] text-base">${formatVND(order.totalAmount || 0)}</span>
+              </div>
+            </div>
+          </div>
+        `,
+        maxWidth: "720px",
+      });
+    };
+  });
+}
+
+async function openAssignSerialModal(orderId) {
+  const order = allOrders.find((o) => Number(o.id) === Number(orderId));
+
+  if (!order) {
+    toast.error("Không tìm thấy đơn hàng.");
     return;
   }
-  await handleStatusChange(
-    order,
-    "COMPLETED",
-    "Hoàn tất đơn hàng này? Đơn sẽ chuyển sang Đã thanh toán và tạo bản ghi bảo hành.",
-  );
-}
 
-function openSerialAndShipModal(order) {
-  const items = getOrderItems(order);
-  const needsSerial = items.filter(
-    (item) => item.trackSerial === true && !item.serialNo && !item.serialNumber,
+  if (order.status !== "CONFIRMED") {
+    toast.warning("Chỉ được nhập seri cho đơn đã xác nhận.");
+    return;
+  }
+
+  const itemsNeedSerial = (order.items || []).filter(
+    (item) => item.trackSerial && !item.serialNo,
   );
+
+  if (itemsNeedSerial.length === 0) {
+    toast.warning("Không còn sản phẩm nào cần nhập seri.");
+    return;
+  }
 
   const usedAuto = new Set();
-  const autoSerials = needsSerial.map((item, idx) => {
+  const autoSerials = itemsNeedSerial.map((item, idx) => {
     for (let attempt = 0; attempt < 20; attempt++) {
-      const code = generateSkuSerial(item, getOrderId(order), idx);
+      const code = generateSkuSerial(item, order.id, idx);
       if (!usedAuto.has(code)) {
         usedAuto.add(code);
         return code;
       }
     }
-    return generateSkuSerial(item, getOrderId(order), idx);
+    return generateSkuSerial(item, order.id, idx);
   });
 
-  const formHtml = `
-    <form id="staff-serial-ship-form" class="space-y-4 text-sm">
-      <div class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-900">
-        Hệ thống đã tự tạo sẵn số seri (<strong>6–20 ký tự chữ hoa và số</strong>, không dấu, không khoảng trắng). Bạn có thể sửa lại hoặc quét mã vạch đè lên.
+  const modal = openModal({
+    title: `Gán Số Seri - ${esc(order.orderCode || `DH${orderId}`)}`,
+
+    bodyHtml: `
+      <div class="space-y-4 text-xs">
+        <p class="text-slate-600 leading-relaxed">
+          Hệ thống đã tự tạo sẵn số seri (chữ hoa và số, 6–20 ký tự, không dấu, không khoảng trắng). Bạn có thể sửa lại nếu cần đối chiếu tem máy.
+        </p>
+
+        ${itemsNeedSerial
+          .map((item, index) => {
+            const variantText = [item.spec, item.color].filter(Boolean).join(" / ");
+            return `
+          <div class="p-3 border border-slate-200 rounded-xl space-y-1.5" data-serial-row="${index}">
+            <p class="font-bold text-slate-900">
+              ${esc(item.productName || "Sản phẩm")}
+              <span class="font-normal text-slate-500">(${index + 1}/${itemsNeedSerial.length})</span>
+            </p>
+            ${variantText ? `<p class="text-slate-500 text-[11px]">Phân loại: ${esc(variantText)}</p>` : ""}
+
+            <input
+              type="text"
+              value="${esc(autoSerials[index])}"
+              class="manual-serial-input w-full h-10 px-3 border border-emerald-500 rounded-lg font-mono text-xs uppercase focus:outline-none focus:ring-2 focus:ring-red-200"
+              data-order-item-id="${item.orderItemId}"
+              data-row-index="${index}"
+              placeholder="Nhập số seri..."
+              maxlength="20"
+              autocomplete="off"
+            />
+            <p class="serial-field-msg text-[11px] min-h-[16px] text-emerald-600">Hợp lệ</p>
+          </div>
+        `;
+          })
+          .join("")}
       </div>
+    `,
 
-      ${
-        needsSerial.length
-          ? needsSerial
-              .map((item, idx) => {
-                const variantText = [item.spec, item.color].filter(Boolean).join(" / ");
-                return `
-            <div class="space-y-1" data-staff-serial-row="${idx}">
-              <label class="block text-xs font-bold text-slate-700">
-                ${esc(item.productName || item.name || `Sản phẩm ${idx + 1}`)}
-                <span class="font-normal text-slate-500">(${idx + 1}/${needsSerial.length})</span>
-                <span class="text-red-600">*</span>
-              </label>
-              ${variantText ? `<p class="text-[11px] text-slate-500">Phân loại: ${esc(variantText)}</p>` : ""}
-              <input
-                type="text"
-                value="${esc(autoSerials[idx])}"
-                data-order-item-id="${esc(getOrderItemId(item))}"
-                data-row-index="${idx}"
-                placeholder="Nhập số seri..."
-                maxlength="20"
-                autocomplete="off"
-                class="staff-serial-input w-full h-10 px-3 rounded-lg border border-emerald-500 font-mono text-sm uppercase focus:border-[#DC2626] outline-hidden"
-              />
-              <p class="staff-serial-msg text-[11px] min-h-[16px] text-emerald-600">Hợp lệ</p>
-            </div>
-          `;
-              })
-              .join("")
-          : `<p class="text-sm text-slate-600">Không còn sản phẩm nào cần gán seri. Bạn có thể chuyển sang trạng thái <strong>Đang giao & lắp</strong>.</p>`
-      }
+    footerHtml: `
+      <button
+        type="button"
+        id="btn-save-serial"
+        class="px-5 py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs cursor-pointer"
+      >
+        Lưu Seri
+      </button>
+    `,
 
-      <p id="staff-serial-err" class="hidden text-xs font-semibold text-red-600"></p>
-
-      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-        <button type="submit" id="staff-serial-submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer">
-          Lưu seri & Giao hàng
-        </button>
-      </div>
-    </form>
-  `;
-
-  const modalApi = openModal({
-    title: `Gán seri & Giao hàng · ${getOrderCode(order)}`,
-    bodyHtml: formHtml,
     maxWidth: "520px",
   });
 
-  const form = document.getElementById("staff-serial-ship-form");
-  const errEl = document.getElementById("staff-serial-err");
-  const inputs = [...(form?.querySelectorAll(".staff-serial-input") || [])];
-  const showErr = (msg) => {
-    if (!errEl) return;
-    errEl.textContent = msg;
-    errEl.classList.remove("hidden");
-  };
+  const saveBtn = modal.element.querySelector("#btn-save-serial");
+  const inputs = [...modal.element.querySelectorAll(".manual-serial-input")];
 
   function validateAllInputs(showEmptyError = false) {
-    const used = new Set();
+    const seen = new Map();
     let allValid = true;
 
     inputs.forEach((input, idx) => {
-      const val = normalizeSerial(input.value);
-      input.value = val;
-      const msgEl = form.querySelector(`[data-staff-serial-row="${idx}"] .staff-serial-msg`);
+      const normalized = normalizeSerial(input.value);
+      input.value = normalized;
+      const msgEl = modal.element.querySelector(`[data-serial-row="${idx}"] .serial-field-msg`);
 
       const setErr = (text) => {
         input.classList.remove("border-emerald-500", "border-slate-300");
         input.classList.add("border-red-500");
         if (msgEl) {
-          msgEl.className = "staff-serial-msg text-[11px] min-h-[16px] text-red-600";
+          msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-red-600";
           msgEl.textContent = text;
         }
         allValid = false;
@@ -731,19 +785,19 @@ function openSerialAndShipModal(order) {
         input.classList.remove("border-red-500", "border-slate-300");
         input.classList.add("border-emerald-500");
         if (msgEl) {
-          msgEl.className = "staff-serial-msg text-[11px] min-h-[16px] text-emerald-600";
+          msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-emerald-600";
           msgEl.textContent = "Hợp lệ";
         }
       };
 
-      if (!val) {
+      if (!normalized) {
         if (showEmptyError) {
-          setErr(`Vui lòng nhập số seri cho chiếc ${idx + 1}/${needsSerial.length}.`);
+          setErr(`Vui lòng nhập số seri cho chiếc ${idx + 1}/${itemsNeedSerial.length}.`);
         } else {
           input.classList.remove("border-red-500", "border-emerald-500");
           input.classList.add("border-slate-300");
           if (msgEl) {
-            msgEl.className = "staff-serial-msg text-[11px] min-h-[16px] text-slate-400";
+            msgEl.className = "serial-field-msg text-[11px] min-h-[16px] text-slate-400";
             msgEl.textContent = "";
           }
           allValid = false;
@@ -751,17 +805,17 @@ function openSerialAndShipModal(order) {
         return;
       }
 
-      if (!isValidSerial(val)) {
+      if (!isValidSerial(normalized)) {
         setErr("Số seri gồm 6 đến 20 ký tự chữ và số, không dấu, không khoảng trắng.");
         return;
       }
 
-      if (used.has(val)) {
+      if (seen.has(normalized)) {
         setErr("Số seri này đã nhập ở chiếc khác trong đơn.");
         return;
       }
 
-      used.add(val);
+      seen.set(normalized, idx);
       setOk();
     });
 
@@ -780,104 +834,67 @@ function openSerialAndShipModal(order) {
     });
   });
 
-  form?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    if (errEl) errEl.classList.add("hidden");
+  if (!saveBtn) return;
 
-    if (inputs.length && !validateAllInputs(true)) {
-      showErr("Vui lòng kiểm tra lại các ô số seri.");
+  saveBtn.onclick = async () => {
+    if (!validateAllInputs(true)) {
+      toast.warning("Vui lòng kiểm tra lại các ô số seri.");
       return;
     }
 
     const assignments = inputs.map((input, idx) => ({
-      itemId: input.dataset.orderItemId,
+      orderItemId: Number(input.dataset.orderItemId),
       serialNo: normalizeSerial(input.value),
-      name: needsSerial[idx]?.productName || needsSerial[idx]?.name || `Sản phẩm ${idx + 1}`,
+      name: itemsNeedSerial[idx]?.productName || `Sản phẩm ${idx + 1}`,
     }));
 
-    if (assignments.length) {
-      const summary = assignments
-        .map((a, i) => `${i + 1}. ${a.name}: ${a.serialNo}`)
-        .join("\n");
-      const ok = window.confirm(
-        `Đối chiếu số seri trước khi giao hàng:\n\n${summary}\n\nNhấn OK để lưu seri và chuyển sang Đang giao & lắp.`,
-      );
-      if (!ok) return;
-    }
+    const summary = assignments
+      .map((a, i) => `${i + 1}. ${a.name}: ${a.serialNo}`)
+      .join("\n");
+    const ok = window.confirm(
+      `Đối chiếu lại số seri trước khi lưu:\n\n${summary}\n\nNhấn OK để xác nhận lưu.`,
+    );
+    if (!ok) return;
 
-    const btn = document.getElementById("staff-serial-submit");
-    if (btn) btn.disabled = true;
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Đang lưu...";
+
+    let successCount = 0;
 
     try {
-      for (const pair of assignments) {
-        await apiClient.assignSerialManually(pair.itemId, pair.serialNo);
-      }
-      await apiClient.updateOrderStatus(getOrderId(order), "SHIPPING");
-      assignments.forEach((pair) => {
-        const it = getOrderItems(order).find(
-          (i) => String(getOrderItemId(i)) === String(pair.itemId),
+      for (const item of assignments) {
+        await apiClient.assignSerialManually(item.orderItemId, item.serialNo);
+        const target = (order.items || []).find(
+          (i) => Number(i.orderItemId) === Number(item.orderItemId),
         );
-        if (it) it.serialNo = pair.serialNo;
-      });
-      order.status = "SHIPPING";
-      toast.success(
-        `Đã gán seri và chuyển đơn ${getOrderCode(order)} sang Đang giao & lắp.`,
-      );
-      modalApi?.close?.();
-      await loadOrders();
-    } catch (err) {
-      showErr(
-        err?.message || "Số seri đã tồn tại hoặc không thể chuyển trạng thái.",
-      );
-      toast.error(err?.message || "Không thể gán seri & giao hàng.");
-      if (btn) btn.disabled = false;
-    }
-  });
-}
+        if (target) target.serialNo = item.serialNo;
+        successCount++;
+      }
+      order.serialNumber = (order.items || [])
+        .map((i) => i.serialNo)
+        .filter(Boolean)
+        .join(", ");
 
-async function loadOrders() {
-  const wrap = document.getElementById("staff-orders-table-wrap");
-  if (wrap) {
-    wrap.innerHTML = `<div class="py-12 text-center text-sm text-slate-400">Đang tải danh sách đơn hàng...</div>`;
-  }
+      toast.success("Gán số seri thành công.");
+      modal.close();
+      applyOrdersPagination();
+      renderOrdersTable();
+    } catch (error) {
+      console.error("Lỗi gán seri:", error);
 
-  try {
-    const res = await apiClient.getOrders({
-      current: currentPage,
-      pageSize: PAGE_SIZE,
-    });
-    const parsed = parseOrdersResponse(res);
-    orders = parsed.list;
-    totalOrders = parsed.total;
-    totalPages = parsed.pages;
-    renderTable();
-  } catch (err) {
-    if (err?.status === 401) {
-      window.location.replace("/login.html");
-      return;
-    }
-    const msg =
-      err?.status === 403
-        ? "Không có quyền truy cập"
-        : err?.message || "Không thể tải danh sách đơn hàng.";
-    if (wrap) {
-      wrap.innerHTML = `
-        <div class="py-12 text-center">
-          <p class="text-sm font-bold text-red-600">${esc(msg)}</p>
-          <button type="button" id="staff-order-retry" class="mt-3 px-4 py-2 rounded-xl bg-[#DC2626] text-white text-xs font-bold cursor-pointer">Thử lại</button>
-        </div>
-      `;
-      document
-        .getElementById("staff-order-retry")
-        ?.addEventListener("click", loadOrders);
-    }
-  }
-}
+      if (successCount > 0) {
+        toast.error(
+          `Đã gán ${successCount}/${assignments.length} sản phẩm. Hãy kiểm tra lại đơn hàng.`,
+        );
+        await loadOrders();
+      } else {
+        toast.error(error.message || "Không thể gán số seri.");
+      }
 
-export async function initStaffOrdersPage() {
-  if (!mountStaffLayout("orders", "Xử lý đơn hàng")) return;
-  renderShell();
-  await loadOrders();
+      saveBtn.disabled = false;
+      saveBtn.textContent = "Lưu Seri";
+    }
+  };
 }
 
 initStaffOrdersPage();

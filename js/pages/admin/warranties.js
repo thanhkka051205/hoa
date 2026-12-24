@@ -8,9 +8,22 @@ import { mockService } from "../../services/mockService.js";
 import { toWarranty } from "../../services/adapters.js";
 import { formatDate } from "../../utils/format.js";
 import { esc } from "../../utils/dom.js";
+import {
+  renderSearchBar,
+  bindSearchBar,
+} from "../../components/shared/searchBar.js";
 
 let warranties = [];
 let searchQuery = "";
+let filterStatus = "";
+
+function isWarrantyActive(w) {
+  const st = String(w.status || w.statusText || "").toUpperCase();
+  if (st.includes("EXPIRED") || st.includes("HẾT HẠN")) return false;
+  if (st.includes("ACTIVE") || st.includes("VALID") || st.includes("CÒN HẠN")) return true;
+  if (!w.expireDate) return true;
+  return new Date(w.expireDate).getTime() >= Date.now();
+}
 
 export async function initAdminWarrantiesPage() {
   const allowed = mountAdminLayout("warranties");
@@ -20,6 +33,12 @@ export async function initAdminWarrantiesPage() {
 }
 
 async function loadWarranties() {
+  const content = document.getElementById("warranties-content");
+  if (content && warranties.length === 0) {
+    content.innerHTML = `
+      <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải danh sách bảo hành...</span></div>
+    `;
+  }
   try {
     const res = await apiClient.getWarranties({ current: 1, pageSize: 25 });
     const list = Array.isArray(res)
@@ -44,13 +63,16 @@ function renderWarrantiesTable() {
   if (!content) return;
 
   const filtered = warranties.filter((w) => {
+    const active = isWarrantyActive(w);
+    if (filterStatus === "ACTIVE" && !active) return false;
+    if (filterStatus === "EXPIRED" && active) return false;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
-    const s = (w.serialNumber || "").toLowerCase();
+    const serial = (w.serialNumber || "").toLowerCase();
     const c = (w.customerName || "").toLowerCase();
-    const p = (w.productName || "").toLowerCase();
+    const prod = (w.productName || "").toLowerCase();
     const phone = w.customerPhone || "";
-    return s.includes(q) || c.includes(q) || p.includes(q) || phone.includes(q);
+    return serial.includes(q) || c.includes(q) || prod.includes(q) || phone.includes(q);
   });
 
   content.innerHTML = `
@@ -67,23 +89,18 @@ function renderWarrantiesTable() {
       </div>
     </div>
 
-    <!-- Ô tìm kiếm nhanh -->
-    <div class="p-4 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
-      <div class="relative max-w-sm w-full">
-        <input
-          type="text"
-          id="warranty-filter-input"
-          value="${esc(searchQuery)}"
-          placeholder="Tìm theo số Seri, tên khách, máy, SĐT..."
-          class="w-full h-10 pl-9 pr-4 text-xs text-slate-900 bg-slate-50 border border-slate-200 rounded-xl focus:border-[#DC2626] outline-hidden font-medium"
-        />
-        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none"></i>
-      </div>
-
-      <span class="text-xs text-slate-500 font-mono">
-        Hiển thị: <strong class="text-slate-900">${filtered.length}</strong> / ${warranties.length} hồ sơ bảo hành
-      </span>
-    </div>
+    <!-- Thanh tìm kiếm & lọc trạng thái -->
+    ${renderSearchBar({
+      prefix: "admin-warranty",
+      searchValue: searchQuery,
+      placeholder: "Tìm theo số seri, tên khách, tên máy, SĐT...",
+      selectPlaceholder: "Tất cả trạng thái",
+      selectValue: filterStatus,
+      selectOptions: [
+        { value: "ACTIVE", label: "Còn hạn" },
+        { value: "EXPIRED", label: "Hết hạn" },
+      ],
+    })}
 
     <!-- Bảng Sổ Cái Bảo Hành -->
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
@@ -91,6 +108,7 @@ function renderWarrantiesTable() {
         <table class="w-full text-left text-xs border-collapse">
           <thead>
             <tr class="bg-slate-50 border-b border-slate-200 font-bold text-slate-500 uppercase tracking-wider text-[11px]">
+              <th class="p-3.5 text-center w-12">STT</th>
               <th class="p-3.5">Số Seri Thiết Bị</th>
               <th class="p-3.5">Tên Thiết Bị & Mã Đơn</th>
               <th class="p-3.5">Khách Hàng Đăng Ký</th>
@@ -100,10 +118,13 @@ function renderWarrantiesTable() {
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${filtered
+            ${filtered.length === 0
+              ? `<tr><td colspan="7" class="p-10 text-center text-slate-400 text-sm font-semibold">Không có bản ghi bảo hành phù hợp.</td></tr>`
+              : filtered
               .map(
-                (w) => `
+                (w, idx) => `
               <tr class="hover:bg-slate-50/60 transition-colors">
+                <td class="p-3.5 text-center font-mono text-[11px] font-semibold text-slate-500">${idx + 1}</td>
                 <td class="p-3.5 font-mono font-bold text-slate-900">
                   <div class="flex items-center gap-1.5">
                     <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i>
@@ -139,13 +160,19 @@ function renderWarrantiesTable() {
     </div>
   `;
 
-  const input = document.getElementById("warranty-filter-input");
-  if (input) {
-    input.oninput = () => {
-      searchQuery = input.value.trim();
+  bindSearchBar({
+    prefix: "admin-warranty",
+    onSearch: ({ keyword, selectValue }) => {
+      searchQuery = keyword;
+      filterStatus = selectValue || "";
       renderWarrantiesTable();
-    };
-  }
+    },
+    onReset: () => {
+      searchQuery = "";
+      filterStatus = "";
+      renderWarrantiesTable();
+    },
+  });
 
   window.lucide?.createIcons();
 }

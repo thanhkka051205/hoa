@@ -126,7 +126,7 @@ async function initDashboard() {
 
   const main = document.getElementById("staff-main");
   if (main) {
-    main.innerHTML = `<div class="py-16 text-center text-sm text-slate-400">Đang tải dữ liệu...</div>`;
+    main.innerHTML = `<div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải dữ liệu...</span></div>`;
   }
 
   try {

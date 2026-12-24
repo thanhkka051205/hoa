@@ -60,10 +60,7 @@ function withTimeout(promise, ms = 6000) {
 
 function renderDashboardSkeleton(content) {
   content.innerHTML = `
-    <div class="p-12 flex flex-col items-center justify-center gap-3 text-sm text-slate-500">
-      <div class="w-7 h-7 border-2 border-slate-300 border-t-[#DC2626] rounded-full animate-spin"></div>
-      <span>Đang tải số liệu thống kê...</span>
-    </div>
+    <div style="min-height:62vh;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:48px 16px;color:#64748b;"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width:24px;height:24px;flex-shrink:0;" class="animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><span style="font-size:14px;font-weight:600;color:#64748b;">Đang tải số liệu thống kê...</span></div>
   `;
 }
 
@@ -97,15 +94,32 @@ function buildStatsFromOrdersAndProducts(orders = [], products = []) {
   const categoryMap = new Map();
   const productMap = new Map();
 
+  const productCategoryMap = new Map();
+  for (const p of products) {
+    const pid = p?.productId ?? p?.id;
+    const cat = p?.categoryName ?? p?.category?.name;
+    if (pid != null && cat) productCategoryMap.set(String(pid), cat);
+  }
+
   for (const order of validOrders) {
-    const items = Array.isArray(order?.items) ? order.items : [];
+    const items = Array.isArray(order?.items)
+      ? order.items
+      : Array.isArray(order?.orderItems)
+        ? order.orderItems
+        : Array.isArray(order?.orderDetails)
+          ? order.orderDetails
+          : [];
     for (const item of items) {
       const qty = Number(item?.quantity ?? 0) || 0;
       const unitPrice =
         Number(item?.unitPrice ?? item?.unit_price ?? item?.price ?? 0) || 0;
       const lineTotal = Number(item?.subtotal ?? unitPrice * qty) || 0;
 
-      const catName = item?.categoryName ?? item?.category?.name ?? "Khác";
+      const catName =
+        item?.categoryName ??
+        item?.category?.name ??
+        productCategoryMap.get(String(item?.productId ?? "")) ??
+        "Khác";
       const curCat = categoryMap.get(catName) || {
         name: catName,
         sold: 0,
@@ -177,7 +191,14 @@ async function fetchAllOrders() {
       if (r.status === "fulfilled") list.push(...extractList(r.value));
     });
   }
-  return list;
+  const seen = new Set();
+  return list.filter((o) => {
+    const key = String(o?.orderId ?? o?.id ?? o?.orderCode ?? "");
+    if (!key) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 async function fetchAllAdminProducts() {
@@ -254,9 +275,13 @@ async function loadRealDashboardStats() {
   }
 
   const [ordersRes, productsRes] = await Promise.allSettled([
-    withTimeout(fetchAllOrders(), 8000),
-    withTimeout(fetchAllAdminProducts(), 8000),
+    withTimeout(fetchAllOrders(), 30000),
+    withTimeout(fetchAllAdminProducts(), 30000),
   ]);
+
+  if (ordersRes.status === "rejected" && !statsFromApi) {
+    throw ordersRes.reason || new Error("Không thể tải danh sách đơn hàng.");
+  }
 
   const orders = ordersRes.status === "fulfilled" ? ordersRes.value : [];
   const products = productsRes.status === "fulfilled" ? productsRes.value : [];
@@ -455,14 +480,7 @@ function renderDashboardContent(content, stats, { isRefreshing = false } = {}) {
 async function fetchAndRenderDashboard(content, forceRefresh = false) {
   if (isDashboardFetching) return;
 
-  const cached = !forceRefresh ? readDashboardCache() : null;
-  if (cached) {
-    renderDashboardContent(content, cached.data, { isRefreshing: !cached.isFresh });
-    if (cached.isFresh) return;
-  } else {
-    renderDashboardSkeleton(content);
-  }
-
+  renderDashboardSkeleton(content);
   isDashboardFetching = true;
   try {
     const stats = await loadRealDashboardStats();
@@ -470,7 +488,8 @@ async function fetchAndRenderDashboard(content, forceRefresh = false) {
     renderDashboardContent(content, stats, { isRefreshing: false });
   } catch (err) {
     console.error("Lỗi tải số liệu dashboard:", err);
-    if (!cached) {
+    const cached = !forceRefresh ? readDashboardCache() : null;
+    if (!cached || (cached.data?.totalOrders === 0 && cached.data?.revenueMonth === 0)) {
       content.innerHTML = `
         <div class="bg-white rounded-2xl border border-red-200 p-8 text-center space-y-3 shadow-xs">
           <p class="text-sm font-bold text-red-700">Không thể tải số liệu thống kê.</p>

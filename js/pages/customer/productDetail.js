@@ -1115,7 +1115,7 @@ function openInstallmentModal() {
   };
 
   const modal = openModal({
-    title: "Tính Toán Trả Góp 0% Lãi Suất (BR-10)",
+    title: "Tính Toán Trả Góp 0% Lãi Suất",
     bodyHtml: getBodyHtml(),
     footerHtml: `
       <button type="button" id="btn-submit-installment" class="w-full py-2.5 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs shadow-xs transition-colors cursor-pointer">

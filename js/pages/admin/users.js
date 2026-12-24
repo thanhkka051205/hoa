@@ -14,9 +14,17 @@ import { validateEmail, validatePhone } from '../../utils/validate.js';
 import { esc } from '../../utils/dom.js';
 import { openModal, confirmDialog } from '../../components/shared/modal.js';
 import { toast } from '../../components/shared/toast.js';
+import {
+  hasPendingResetRequest,
+  clearResetRequest,
+  setMustChangePassword,
+  generateStrongTempPassword,
+} from '../../utils/passwordReset.js';
 
 let users = [];
 let roleFilter = 'ALL'; // 'ALL' | 'ADMIN' | 'STAFF' | 'CUSTOMER'
+let currentPage = 1;
+const pageSize = 12;
 
 function getFilteredUsers() {
   if (roleFilter === 'ALL') return users;
@@ -129,6 +137,12 @@ function renderUsersTable() {
   if (!content) return;
 
   const filteredUsers = getFilteredUsers();
+  const totalUsers = filteredUsers.length;
+  const totalPages = Math.max(1, Math.ceil(totalUsers / pageSize));
+  if (currentPage > totalPages) currentPage = totalPages;
+  if (currentPage < 1) currentPage = 1;
+  const start = (currentPage - 1) * pageSize;
+  const pagedUsers = filteredUsers.slice(start, start + pageSize);
   const counts = getRoleCounts();
   const filterTabs = [
     { key: 'ALL', label: 'Tất cả', count: counts.ALL },
@@ -206,11 +220,12 @@ function renderUsersTable() {
                       ${roleFilter === 'ALL' ? 'Chưa có tài khoản nào trong hệ thống.' : 'Không có tài khoản nào thuộc vai trò này.'}
                     </td>
                   </tr>`
-                : filteredUsers
+                : pagedUsers
                     .map(u => {
                       const uid = u.id ?? u.userId;
                       const protectedAdmin = isProtectedAdmin(u);
                       const isActive = u.status !== false && u.isActive !== false;
+                      const pendingReset = hasPendingResetRequest(u.email, u);
 
                       return `
               <tr class="hover:bg-slate-50/60 transition-colors">
@@ -222,6 +237,7 @@ function renderUsersTable() {
                     <div>
                       <span class="block">${esc(u.fullName)}</span>
                       ${protectedAdmin ? '<span class="text-[10px] font-semibold text-[#DC2626]">Quản trị hệ thống</span>' : ''}
+                      ${pendingReset ? '<span class="inline-flex mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Yêu cầu cấp lại MK</span>' : ''}
                     </div>
                   </div>
                 </td>
@@ -260,7 +276,22 @@ function renderUsersTable() {
                   ${formatDate(u.createdAt)}
                 </td>
                 <td class="p-3.5 text-right">
-                  <div class="inline-flex items-center justify-end gap-1.5">
+                  <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                    ${
+                      !protectedAdmin
+                        ? `<button
+                            type="button"
+                            class="btn-issue-temp-pwd inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${pendingReset ? 'bg-amber-500 hover:bg-amber-600 text-white border border-amber-500' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200'} font-bold text-[11px] transition-colors cursor-pointer whitespace-nowrap"
+                            data-id="${uid}"
+                            data-email="${esc(u.email)}"
+                            data-name="${esc(u.fullName)}"
+                            title="Cấp mật khẩu tạm cho tài khoản này"
+                          >
+                            <i data-lucide="key-round" class="w-3.5 h-3.5"></i>
+                            <span>Cấp mật khẩu tạm</span>
+                          </button>`
+                        : ''
+                    }
                     <button
                       type="button"
                       class="btn-edit-user inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 font-bold text-[11px] transition-colors cursor-pointer"
@@ -301,6 +332,32 @@ function renderUsersTable() {
           </tbody>
         </table>
       </div>
+
+      <!-- Phân trang -->
+      <div class="flex items-center justify-between gap-2 px-4 py-4 border-t border-slate-200">
+        <span class="text-xs text-slate-500 font-medium">
+          Hiển thị <strong class="text-slate-800">${totalUsers === 0 ? 0 : start + 1}–${Math.min(start + pageSize, totalUsers)}</strong> / <strong class="text-slate-800">${totalUsers}</strong> tài khoản
+        </span>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-users-prev"
+            ${currentPage <= 1 ? 'disabled' : ''}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage <= 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 cursor-pointer'}"
+          >
+            ← Trang trước
+          </button>
+          <span class="px-3 py-2 text-xs font-bold text-slate-700">${currentPage} / ${totalPages}</span>
+          <button
+            type="button"
+            id="btn-users-next"
+            ${currentPage >= totalPages ? 'disabled' : ''}
+            class="px-3 py-2 text-xs font-bold rounded-lg border border-slate-200 ${currentPage >= totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-100 cursor-pointer'}"
+          >
+            Trang sau →
+          </button>
+        </div>
+      </div>
     </div>
   `;
 
@@ -313,8 +370,96 @@ function bindUserEvents() {
   document.querySelectorAll('.btn-role-filter').forEach(btn => {
     btn.addEventListener('click', () => {
       roleFilter = btn.dataset.roleFilter || 'ALL';
+      currentPage = 1;
       renderUsersTable();
     });
+  });
+
+  // Phân trang danh sách người dùng
+  document.getElementById('btn-users-prev')?.addEventListener('click', () => {
+    if (currentPage > 1) {
+      currentPage -= 1;
+      renderUsersTable();
+    }
+  });
+  document.getElementById('btn-users-next')?.addEventListener('click', () => {
+    const totalPages = Math.max(1, Math.ceil(getFilteredUsers().length / pageSize));
+    if (currentPage < totalPages) {
+      currentPage += 1;
+      renderUsersTable();
+    }
+  });
+
+  // 0.5. Cấp mật khẩu tạm cho tài khoản
+  document.querySelectorAll('.btn-issue-temp-pwd').forEach(btn => {
+    btn.onclick = async () => {
+      const email = btn.dataset.email || '';
+      const name = btn.dataset.name || email;
+      if (!email) {
+        toast.error('Tài khoản chưa có email hợp lệ.');
+        return;
+      }
+
+      const confirmed = await confirmDialog({
+        title: 'Cấp mật khẩu tạm',
+        message: `Cấp mật khẩu tạm mới cho tài khoản "${name}" (${email})? Mật khẩu cũ sẽ bị thay thế và người dùng phải đặt mật khẩu mới ngay khi đăng nhập.`,
+        confirmText: 'Cấp mật khẩu tạm',
+        cancelText: 'Hủy',
+      });
+      if (!confirmed) return;
+
+      const tempPassword = generateStrongTempPassword(10);
+      btn.disabled = true;
+      try {
+        await apiClient.forgotPassword({
+          email,
+          newPassword: tempPassword,
+          confirmPassword: tempPassword,
+        });
+
+        setMustChangePassword(email, true);
+        clearResetRequest(email);
+
+        const copyModal = openModal({
+          title: 'Đã cấp mật khẩu tạm',
+          bodyHtml: `
+            <div class="space-y-3 text-xs">
+              <p class="text-slate-600 leading-relaxed">
+                Mật khẩu tạm chỉ hiển thị <strong>một lần duy nhất</strong>. Vui lòng đọc hoặc gửi cho người dùng <strong>${esc(name)}</strong> (${esc(email)}):
+              </p>
+              <div class="flex items-center gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200">
+                <code id="temp-pwd-value" class="flex-1 text-base font-mono font-black tracking-wider text-slate-900 select-all">${esc(tempPassword)}</code>
+                <button
+                  type="button"
+                  id="btn-copy-temp-pwd"
+                  class="px-3 py-1.5 rounded-lg bg-[#DC2626] hover:bg-[#B91C1C] text-white font-bold text-xs cursor-pointer whitespace-nowrap"
+                >
+                  Sao chép
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500">
+                Khi đăng nhập bằng mật khẩu tạm này, người dùng sẽ được chuyển thẳng đến màn hình đặt mật khẩu mới.
+              </p>
+            </div>
+          `,
+          maxWidth: '460px',
+        });
+
+        copyModal.element.querySelector('#btn-copy-temp-pwd')?.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(tempPassword);
+            toast.success('Đã sao chép mật khẩu tạm.');
+          } catch {
+            toast.info('Vui lòng bôi đen và sao chép mật khẩu tạm thủ công.');
+          }
+        });
+
+        renderUsersTable();
+      } catch (err) {
+        toast.error(err?.message || 'Không thể cấp mật khẩu tạm lúc này.');
+        btn.disabled = false;
+      }
+    };
   });
 
   // 1. Đổi vai trò tài khoản
@@ -607,7 +752,7 @@ function bindUserEvents() {
   // 5. Thêm tài khoản nhân viên mới (Đầy đủ thông tin chi tiết)
   document.getElementById('btn-add-staff')?.addEventListener('click', () => {
     const modal = openModal({
-      title: 'Thêm Tài Khoản Nhân Viên Mới (FR-11.6)',
+      title: 'Thêm Tài Khoản Nhân Viên Mới',
       bodyHtml: `
         <form id="new-staff-form" class="space-y-3.5 text-xs">
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
